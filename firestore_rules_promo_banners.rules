@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user is admin
+    function isAdmin() {
+      return isAuthenticated() && 
+        request.auth.token.get('admin', false) == true;
+    }
+    
+    // Promo Banners - Read-only for clients, admin-only writes
+    match /promo_banners/{bannerId} {
+      // All authenticated users can read active banners
+      allow read: if isAuthenticated();
+      
+      // Only admins can create, update, or delete banners
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // Keep existing rules for other collections...
+  }
+}

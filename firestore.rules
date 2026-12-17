@@ -1,0 +1,316 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ============================================================================
+    // HELPER FUNCTIONS
+    // ============================================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Owner account: always admin once its email is verified by Google/Firebase.
+    function isAdminEmail() {
+      return isAuthenticated() &&
+        request.auth.token.email == 'livora.app@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      // Admin = owner email, or user document status field set to 'admin'
+      return isAdminEmail() || (isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'admin');
+    }
+
+    // Fields only an admin may set or change on a user document
+    function touchesPrivilegedUserFields() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['accountStatus', 'isPremium']);
+    }
+
+    function createsWithPrivilegedUserFields() {
+      return (request.resource.data.keys().hasAny(['accountStatus']) &&
+              request.resource.data.accountStatus != 'active') ||
+             (request.resource.data.keys().hasAny(['isPremium']) &&
+              request.resource.data.isPremium != false);
+    }
+    
+    // Validate listing data on create
+    function validateListingCreate(data) {
+      return data.userId == request.auth.uid
+        && data.title is string 
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 5000
+        && data.type in ['room', 'hostel', 'service', 'flatmate']
+        && ((data.get('rent', 0) is number && data.get('rent', 0) >= 0) || 
+            (data.get('price', 0) is number && data.get('price', 0) >= 0) ||
+            (data.get('startingAt', 0) is number && data.get('startingAt', 0) >= 0) ||
+            (data.get('budget', 0) is number && data.get('budget', 0) >= 0))
+        && data.location is string;
+    }
+    
+    // Validate listing updates
+    function validateListingUpdate(newData, oldData) {
+      return (!newData.diff(oldData).affectedKeys().hasAny(['title']) ||
+              (newData.title.size() >= 1 && newData.title.size() <= 200))
+        && (!newData.diff(oldData).affectedKeys().hasAny(['description']) ||
+            (newData.description.size() >= 1 && newData.description.size() <= 5000));
+    }
+    
+    // ============================================================================
+    // PUBLIC COLLECTIONS
+    // ============================================================================
+    
+    // Public read for banners
+    match /banners/{bannerId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    
+    match /promo_banners/{bannerId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // Home configuration (public read)
+    match /home_config/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // ============================================================================
+    // PLAN PRICING (Admin-controlled)
+    // ============================================================================
+    
+    match /plan_prices/{serviceId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+      
+      // Subcollection for day-wise prices
+      match /day_wise_prices/{dayId} {
+        allow read: if isAuthenticated();
+        allow write: if isAdmin();
+      }
+    }
+    
+    match /premium_plans/{planId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // ============================================================================
+    // USER MANAGEMENT
+    // ============================================================================
+    
+    match /users/{userId} {
+      // Authenticated users can read any user's profile (needed for chat, listings, etc.)
+      allow read: if isAuthenticated();
+      
+      // Users can create/update own profile, but cannot grant themselves
+      // admin/premium status. Admins can update any user (e.g. suspend).
+      allow create: if isOwner(userId) &&
+        (!createsWithPrivilegedUserFields() || isAdmin());
+      allow update: if isAdmin() ||
+        (isOwner(userId) && !touchesPrivilegedUserFields());
+      
+      // Never allow client-side deletion
+      allow delete: if false;
+      
+      // Subscriptions subcollection (NEW: Phase 3)
+      match /subscriptions/{subId} {
+        allow read: if isOwner(userId) || isAdmin();
+        // Only Cloud Functions can write subscriptions
+        allow write: if false;
+      }
+      
+      // Payment history subcollection (NEW: Phase 3)
+      match /payment_history/{paymentId} {
+        allow read: if isOwner(userId) || isAdmin();
+        // Only Cloud Functions can write payment records
+        allow write: if false;
+      }
+    }
+    
+    // ============================================================================
+    // LISTINGS (Unified Collection - Phase 3, Hardened Phase 5)
+    // ============================================================================
+    
+    match /listings/{listingId} {
+      // Admins can read all listings
+      allow read: if isAdmin();
+      
+      // Users can read their own listings (regardless of visibility)
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Authenticated users can list all listings (needed for map search, GeoFlutterFire queries)
+      allow list: if isAuthenticated();
+      
+      // Anyone can get a specific visible listing by ID
+      allow get: if resource.data.visibility == true
+        && (!resource.data.keys().hasAny(['hidden']) || resource.data.hidden == false);
+      
+      // Authenticated users can create listings (with strict validation)
+      allow create: if isAuthenticated() && validateListingCreate(request.resource.data);
+      
+      // Users can update their own listings (prevent changing userId ownership)
+      allow update: if isOwner(resource.data.userId) && 
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId'])
+        && validateListingUpdate(request.resource.data, resource.data);
+      
+      // Admins can moderate any listing (hide, approve, feature, edit)
+      allow update: if isAdmin();
+
+      // Users can delete their own listings (or admins)
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+    
+    // ============================================================================
+    // LEGACY LISTING COLLECTIONS (Phase 1-2, remove after Phase 3 migration)
+    // ============================================================================
+    
+    // LEGACY COLLECTIONS — Require authentication (tightened from public read)
+    // These collections are superseded by the unified 'listings' collection.
+    // Kept for backward compatibility during migration.
+    match /room_listings/{roomId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid;
+    }
+    
+    match /hostel_listings/{hostelId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid;
+    }
+    
+    match /service_listings/{serviceId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid;
+    }
+    
+    match /roomRequests/{requestId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // PAYMENT SYSTEM (Phase 2)
+    // ============================================================================
+    
+    // Payment orders (idempotent payment flow)
+    match /payment_orders/{orderId} {
+      // Users can read their own orders, admins can read all
+      allow read: if isAuthenticated() && 
+        (resource.data.userId == request.auth.uid || isAdmin());
+      
+      // Only Cloud Functions can create/update orders
+      allow write: if false;
+    }
+    
+    // Transaction ledger (immutable, append-only)
+    match /transactions/{txnId} {
+      // Users can read own transactions, admins can read all
+      allow read: if isAuthenticated() && 
+        (resource.data.userId == request.auth.uid || isAdmin());
+      
+      // Only Cloud Functions can write transaction records
+      allow write: if false;
+    }
+    
+    // ============================================================================
+    // MODERATION & ADMIN (Phase 5)
+    // ============================================================================
+    
+    match /moderation_queue/{queueId} {
+      // Admins can read all, users can read items they reported
+      allow read: if isAdmin() || 
+        (isAuthenticated() && resource.data.flaggedBy == request.auth.uid);
+      
+      // Authenticated users can create reports
+      allow create: if isAuthenticated() &&
+        request.resource.data.flaggedBy == request.auth.uid;
+      
+      // Only admins can update/delete
+      allow update, delete: if isAdmin();
+    }
+    
+    match /admin_audit_log/{logId} {
+      // Only admins can read audit logs
+      allow read: if isAdmin();
+      // Only Cloud Functions can write audit logs
+      allow write: if false;
+    }
+    
+    // Rate limiting collection (Phase 5.1)
+    match /rate_limits/{userId} {
+      // Users can read own rate limits
+      allow read: if isOwner(userId);
+      // Only Cloud Functions can update rate limits
+      allow write: if false;
+    }
+    
+    // Reports collection (Phase 5.4)
+    match /reports/{reportId} {
+      // Users can read reports they created, admins can read all
+      allow read: if isAuthenticated() && 
+        (resource.data.reporterId == request.auth.uid || isAdmin());
+      
+      // Authenticated users can create reports
+      allow create: if isAuthenticated() &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.itemType in ['listing', 'user', 'message'] &&
+        request.resource.data.reason in ['spam', 'inappropriate', 'scam', 'harassment', 'other'] &&
+        request.resource.data.description.size() <= 500;  // Max 500 chars
+      
+      // Only admins can update/delete reports
+      allow update, delete: if isAdmin();
+    }
+    
+    // ============================================================================
+    // CHAT (Firestore metadata only, messages in RTDB)
+    // ============================================================================
+    
+    // Chat room metadata
+    match /chat_metadata/{roomId} {
+      // Users can read if they're a participant
+      allow read: if isAuthenticated() && 
+        request.auth.uid in resource.data.participants;
+      
+      // Users can create chat if they're in participants list
+      allow create: if isAuthenticated() && 
+        request.auth.uid in request.resource.data.participants;
+      
+      // Participants can update metadata
+      allow update: if isAuthenticated() && 
+        request.auth.uid in resource.data.participants;
+      
+      allow delete: if false;  // Don't allow deletion, use archived flag
+    }
+
+    // Phase 3.4: User subscriptions subcollection (already defined in users block above)
+    // Keeping reference here for clarity — actual rule is at line 122-126
+    
+    // ============================================================================
+    // DEFAULT DENY
+    // ============================================================================
+    
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

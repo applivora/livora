@@ -1,0 +1,47 @@
+# Environment Variables & Configuration Guide - Livora
+
+This document details all environment variables, secret keys, API credentials, and configuration flags across the Flutter app, Firebase project setup, and Node.js Cloud Functions runtime.
+
+---
+
+## 1. Backend Environment Variables (Cloud Functions)
+
+Configured in `functions/.env` or set via Firebase CLI (`firebase functions:secrets:set`).
+
+| Variable Name | Required | Default Value | Example Value | Purpose & Security Considerations |
+| :--- | :--- | :--- | :--- | :--- |
+| `FIREBASE_DATABASE_URL` | Yes | `https://application-livora-default-rtdb.firebaseio.com` | Same as default | Firebase Realtime Database instance URL. Used by Cloud Admin SDK for chat & presence operations. |
+| `RAZORPAY_KEY_ID` | Yes | None | `rzp_test_1DP533bg5aB26c` | Public Razorpay key id. Stored as a Functions **string param / `.env`** (`defineString`), not Secret Manager. |
+| `RAZORPAY_KEY_SECRET` | Yes | None | `84c98a58a74e50d...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Private key for order generation and signature verification. |
+| `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `whsec_9876543210abc...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). HMAC secret for `handleRazorpayWebhookV2`. |
+
+---
+
+## 2. Frontend Configuration Variables (Flutter App)
+
+Configured via Dart environment defines (`--dart-define`) or `lib/config/env_config.dart`.
+
+| Variable / Key | Required | Example Value | Description & Location |
+| :--- | :--- | :--- | :--- |
+| `MAPTILER_API_KEY` | Yes | `get_your_own_OpENaI...` | Vector map tile key for MapTiler maps rendered in `flutter_map`. Configured in `lib/config/map_config.dart`. |
+| `CLOUDINARY_CLOUD_NAME` | Yes | `livora-cloud` | Cloudinary account identifier for image optimization and uploads. |
+| `CLOUDINARY_UPLOAD_PRESET` | Yes | `livora_listings_preset` | Unsigned upload preset string. |
+| `ADMOB_ANDROID_BANNER_ID` | Yes | `ca-app-pub-3940256099942544/6300978111` | Test or production AdMob Banner Unit ID for Android (`lib/services/monetization_resolver.dart`). |
+| `ADMOB_ANDROID_INTERSTITIAL_ID` | Yes | `ca-app-pub-3940256099942544/1033173712` | Test or production AdMob Interstitial Unit ID for Android. |
+| `ADMOB_IOS_BANNER_ID` | Yes | `ca-app-pub-3940256099942544/2934735716` | AdMob Banner Unit ID for iOS. |
+
+---
+
+## 3. Platform Configuration Files
+
+- **Android**: `android/app/google-services.json` (Firebase configuration object containing API keys, project IDs, and OAuth client IDs).
+- **iOS**: `ios/Runner/GoogleService-Info.plist` (Apple Firebase configuration dictionary).
+- **Firebase CLI Target**: Specified in `.firebaserc` (`"default": "application-livora"`).
+
+---
+
+## 4. Security Rules & Secret Handling
+
+> [!CAUTION]
+> **Never commit production private keys to version control!**
+> Ensure `.env`, `google-services.json`, and `GoogleService-Info.plist` files containing secret keys are included in `.gitignore`.

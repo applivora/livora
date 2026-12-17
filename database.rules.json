@@ -1,0 +1,44 @@
+{
+  "rules": {
+    "chat_rooms": {
+      "$roomId": {
+        ".read": "auth != null && (data.child('metadata/participants/' + auth.uid).exists() || data.child('participants/' + auth.uid).exists())",
+        ".write": "auth != null && (!data.exists() || data.child('metadata/participants/' + auth.uid).exists() || data.child('participants/' + auth.uid).exists())",
+        "metadata": {
+          ".validate": "newData.hasChildren(['participants', 'lastMessage', 'lastMessageTime'])",
+          "participants": {
+            "$uid": {
+              ".validate": "newData.isBoolean()"
+            }
+          }
+        },
+        "messages": {
+          "$partition": {
+            ".validate": "$partition.matches(/^\\d{4}_\\d{2}$/)",
+            "$messageId": {
+              ".validate": "newData.hasChildren(['senderId', 'content', 'timestamp']) && newData.child('senderId').val() === auth.uid && newData.child('content').val().length <= 5000"
+            }
+          }
+        }
+      }
+    },
+    "users": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $userId",
+        "fcmToken": {
+          ".validate": "newData.isString()"
+        },
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "notificationSettings": {
+          ".validate": "newData.hasChildren()"
+        }
+      }
+    }
+  }
+}
