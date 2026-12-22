@@ -39,8 +39,9 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _isLoggingOut = false;
   String _profileImageUrlFromFirestore = '';
   String? _firestoreEmail;
-  bool _hasActiveMembership = false;
   Map<String, dynamic>? _currentPlan;
+  // Same source as the plan name and days shown, so they can't disagree.
+  bool get _hasActiveMembership => _currentPlan != null;
   StreamSubscription<DocumentSnapshot>? _userDocSubscription;
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<bool>? _membershipSubscription;
@@ -66,25 +67,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _setupMembershipListener() {
-    _membershipSubscription = _membershipService.membershipStatusStream.listen((
-      hasMembership,
-    ) {
-      if (mounted) {
-        setState(() {
-          _hasActiveMembership = hasMembership;
-        });
-      }
-    });
+    _membershipSubscription = _membershipService.membershipStatusStream.listen(
+      (_) => _loadMembershipStatus(),
+    );
   }
 
   Future<void> _loadMembershipStatus() async {
     try {
-      final hasMembership = await _membershipService.hasActiveMembership();
       final currentPlan = await _membershipService.getCurrentPlan();
 
       if (mounted) {
         setState(() {
-          _hasActiveMembership = hasMembership;
           _currentPlan = currentPlan;
         });
       }

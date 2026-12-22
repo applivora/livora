@@ -310,7 +310,8 @@ class UserRepository {
         debugPrint('Error checking subscriptions subcollection: $e');
       }
 
-      // 2. Check user document fields (accountStatus, isPremium, and legacy plans array)
+      // 2. Check user document fields (accountStatus and legacy plans array)
+      // isPremium is not checked: it is set on purchase but never cleared on expiry.
       try {
         final userDoc =
             await FirebaseFirestore.instance
@@ -322,10 +323,6 @@ class UserRepository {
           final userData = userDoc.data()!;
 
           if (userData['accountStatus'] == 'admin') {
-            return true;
-          }
-
-          if (userData['isPremium'] == true) {
             return true;
           }
 

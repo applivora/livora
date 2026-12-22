@@ -99,6 +99,16 @@ RTDB provides high-performance, low-latency communication channels for chat mess
       }
     }
   },
+  "user_chats": {
+    "$uid": {
+      "$roomId": {
+        "otherUserId": "user_id_2",
+        "lastMessage": "Hey! Is the room still available?",
+        "lastMessageTime": 1722345678900,
+        "lastSenderId": "user_id_1"
+      }
+    }
+  },
   "users": {
     "$userId": {
       "online": true,
@@ -117,7 +127,8 @@ RTDB provides high-performance, low-latency communication channels for chat mess
   - Validates title size (`3..100`), description size (`10..2000`), price fields, and user identity.
   - Grants admin write privileges based on `/users/{uid}.accountStatus == 'admin'`.
 - **RTDB Rules (`database.rules.json`)**:
-  - Restricts read/write access to participant UIDs in `metadata/participants/$uid`.
+  - Restricts `chat_rooms/$roomId` to the two users whose UIDs form the room ID, or UIDs in `metadata/participants/$uid`.
+  - `/chat_rooms` itself can't be queried. List a user's chats from `user_chats/$uid`, which is written with every message.
   - Enforces monthly partition regex pattern `/^\d{4}_\d{2}$/`.
   - Limits message content size to maximum 5,000 characters.
 

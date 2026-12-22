@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/config/admin_config.dart';
+import 'package:buddy/screens/chat/chat_list_screen.dart';
 import 'package:buddy/screens/profile/profile_page.dart';
 import 'package:buddy/screens/listings/need_room_page.dart';
 import 'package:buddy/screens/listings/need_flatmate_page.dart';
@@ -328,6 +329,7 @@ class _HomePageState extends State<HomePage>
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      _buildMessagesButton(true),
                     ],
                   ),
                 ),
@@ -1359,8 +1361,37 @@ class _HomePageState extends State<HomePage>
             ),
           ),
           const SizedBox(width: 12),
+          SizedBox(
+            height: 52,
+            child: Center(child: _buildMessagesButton(isDark)),
+          ),
+          const SizedBox(width: 8),
           _buildHeaderAvatar(theme, isDark),
         ],
+      ),
+    );
+  }
+
+  void _openMessages() {
+    HapticFeedback.selectionClick();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ChatListScreen()),
+    );
+  }
+
+  Widget _buildMessagesButton(bool isDark) {
+    return IconButton(
+      tooltip: 'Messages',
+      onPressed: _openMessages,
+      icon: const Icon(CupertinoIcons.chat_bubble_2_fill, size: 20),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(44, 44),
+        shape: const CircleBorder(),
+        foregroundColor: BuddyTheme.primaryColor,
+        backgroundColor: BuddyTheme.primaryColor.withValues(
+          alpha: isDark ? 0.22 : 0.12,
+        ),
       ),
     );
   }

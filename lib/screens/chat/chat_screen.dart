@@ -101,6 +101,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _firebaseApi.setCurrentChatRoom(_currentChatRoomId);
       _firebaseApi.setChatScreenState(true);
 
+      _chatService.ensureChatListed(widget.otherUserId);
+
       // Mark messages as read when entering chat
       _markMessagesAsRead();
     } catch (e) {

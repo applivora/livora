@@ -23,7 +23,7 @@ class OptimizedChatService {
 
   // Cache for chat rooms
   final Map<String, List<ChatMessage>> _messageCache = {};
-  static const int _maxCacheSize = 20; // Limit memory usage
+  static const int _minInitialMessages = 20;
 
   // Partition management
   final Map<String, String> _currentLoadingPartition =
@@ -59,69 +59,34 @@ class OptimizedChatService {
   // Current user tracking
   String? get currentUserId => _auth.currentUser?.uid;
 
+  /// Chat room ID for two users (sorted so both sides compute the same ID).
+  static String chatRoomIdFor(String uidA, String uidB) {
+    final ids = [uidA, uidB]..sort();
+    return ids.join('_');
+  }
+
   /// Send a chat message with proper error handling
   Future<void> sendMessage({
     required String receiverId,
     required String content,
   }) async {
     try {
-      if (currentUserId == null) {
+      final senderId = currentUserId;
+      if (senderId == null) {
         throw Exception('User not authenticated');
       }
 
-      final message = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        senderId: currentUserId!,
-        receiverId: receiverId,
-        content: content,
-        timestamp: DateTime.now(),
+      final now = DateTime.now();
+      await _deliverMessage(
+        ChatMessage(
+          id: now.millisecondsSinceEpoch.toString(),
+          senderId: senderId,
+          receiverId: receiverId,
+          content: content,
+          timestamp: now,
+        ),
+        notificationText: content,
       );
-
-      // Create a chat room ID (sorted to ensure consistency)
-      final List<String> ids = [currentUserId!, receiverId];
-      ids.sort();
-      final String chatRoomId = ids.join('_');
-
-      final chatRoomRef = _database.child('chat_rooms').child(chatRoomId);
-      final metadataRef = chatRoomRef.child('metadata');
-      final metadataSnapshot = await metadataRef.get();
-
-      // Always set participants at the root for query support
-      await chatRoomRef.update({
-        'participants': {currentUserId: true, receiverId: true},
-      });
-
-      if (metadataSnapshot.value == null) {
-        // First message: create metadata with participants
-        await metadataRef.set({
-          'participants': {currentUserId: true, receiverId: true},
-          'lastMessage': content,
-          'lastMessageTime': message.timestamp.millisecondsSinceEpoch,
-          'lastSenderId': currentUserId,
-          'lastMessageId': '', // will update after message is sent
-        });
-      }
-
-      // Add message to chat room partition
-      final partition = _getCurrentPartition();
-      final messageRef = chatRoomRef.child('messages').child(partition).push();
-      await messageRef.set(message.toMap());
-
-      // Update chat room metadata with last message info (do NOT overwrite participants)
-      await metadataRef.update({
-        'lastMessage': content,
-        'lastMessageTime': message.timestamp.millisecondsSinceEpoch,
-        'lastSenderId': currentUserId,
-        'lastMessageId': messageRef.key,
-      });
-
-      // Trigger server-side notification (skip on web)
-      if (!kIsWeb) {
-        await _triggerServerNotification(receiverId, content, chatRoomId);
-      }
-
-      // Update local cache
-      _updateMessageCache(chatRoomId, message);
     } catch (e) {
       debugPrint('Error sending message: $e');
       rethrow;
@@ -135,61 +100,102 @@ class OptimizedChatService {
     String caption = '',
   }) async {
     try {
-      if (currentUserId == null) {
+      final senderId = currentUserId;
+      if (senderId == null) {
         throw Exception('User not authenticated');
       }
 
-      final message = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        senderId: currentUserId!,
-        receiverId: receiverId,
-        content: caption.isNotEmpty ? caption : '📷 Photo',
-        timestamp: DateTime.now(),
-        imageUrl: imageUrl,
-        messageType: 'image',
+      final now = DateTime.now();
+      await _deliverMessage(
+        ChatMessage(
+          id: now.millisecondsSinceEpoch.toString(),
+          senderId: senderId,
+          receiverId: receiverId,
+          content: caption.isNotEmpty ? caption : '📷 Photo',
+          timestamp: now,
+          imageUrl: imageUrl,
+          messageType: 'image',
+        ),
+        notificationText: '📷 Photo',
       );
-
-      final List<String> ids = [currentUserId!, receiverId];
-      ids.sort();
-      final String chatRoomId = ids.join('_');
-
-      final chatRoomRef = _database.child('chat_rooms').child(chatRoomId);
-      final metadataRef = chatRoomRef.child('metadata');
-      final metadataSnapshot = await metadataRef.get();
-
-      await chatRoomRef.update({
-        'participants': {currentUserId: true, receiverId: true},
-      });
-
-      if (metadataSnapshot.value == null) {
-        await metadataRef.set({
-          'participants': {currentUserId: true, receiverId: true},
-          'lastMessage': caption.isNotEmpty ? caption : '📷 Photo',
-          'lastMessageTime': message.timestamp.millisecondsSinceEpoch,
-          'lastSenderId': currentUserId,
-          'lastMessageId': '',
-        });
-      }
-
-      final partition = _getCurrentPartition();
-      final messageRef = chatRoomRef.child('messages').child(partition).push();
-      await messageRef.set(message.toMap());
-
-      await metadataRef.update({
-        'lastMessage': caption.isNotEmpty ? caption : '📷 Photo',
-        'lastMessageTime': message.timestamp.millisecondsSinceEpoch,
-        'lastSenderId': currentUserId,
-        'lastMessageId': messageRef.key,
-      });
-
-      if (!kIsWeb) {
-        await _triggerServerNotification(receiverId, '📷 Photo', chatRoomId);
-      }
-
-      _updateMessageCache(chatRoomId, message);
     } catch (e) {
       debugPrint('Error sending image message: $e');
       rethrow;
+    }
+  }
+
+  /// Write the message, the room metadata and both users' chat-list entries
+  /// in one atomic update, then notify the receiver.
+  Future<void> _deliverMessage(
+    ChatMessage message, {
+    required String notificationText,
+  }) async {
+    final senderId = message.senderId;
+    final receiverId = message.receiverId;
+    final chatRoomId = chatRoomIdFor(senderId, receiverId);
+    final roomPath = 'chat_rooms/$chatRoomId';
+    final partitionPath = '$roomPath/messages/${_getCurrentPartition()}';
+    final messageKey = _database.child(partitionPath).push().key!;
+
+    final participants = {senderId: true, receiverId: true};
+    final summary = {
+      'lastMessage': message.content,
+      'lastMessageTime': message.timestamp.millisecondsSinceEpoch,
+      'lastSenderId': senderId,
+    };
+
+    await _database.update({
+      '$roomPath/participants': participants,
+      '$roomPath/metadata': {
+        ...summary,
+        'participants': participants,
+        'lastMessageId': messageKey,
+      },
+      '$partitionPath/$messageKey': message.toMap(),
+      'user_chats/$senderId/$chatRoomId': {
+        ...summary,
+        'otherUserId': receiverId,
+      },
+      'user_chats/$receiverId/$chatRoomId': {
+        ...summary,
+        'otherUserId': senderId,
+      },
+    });
+
+    // Trigger server-side notification (skip on web)
+    if (!kIsWeb) {
+      await _triggerServerNotification(
+        receiverId,
+        notificationText,
+        chatRoomId,
+      );
+    }
+  }
+
+  /// Add a room created before `user_chats` existed to the current user's
+  /// chat list. Does nothing for new rooms or rooms already listed.
+  Future<void> ensureChatListed(String otherUserId) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+
+    try {
+      final chatRoomId = chatRoomIdFor(uid, otherUserId);
+      final entryRef = _database.child('user_chats/$uid/$chatRoomId');
+      if ((await entryRef.get()).exists) return;
+
+      final metadata =
+          (await _database.child('chat_rooms/$chatRoomId/metadata').get())
+              .value;
+      if (metadata is! Map) return;
+
+      await entryRef.set({
+        'otherUserId': otherUserId,
+        'lastMessage': metadata['lastMessage'] ?? '',
+        'lastMessageTime': metadata['lastMessageTime'] ?? 0,
+        'lastSenderId': metadata['lastSenderId'] ?? '',
+      });
+    } catch (e) {
+      debugPrint('Error adding chat to list: $e');
     }
   }
 
@@ -226,35 +232,16 @@ class OptimizedChatService {
             controller.addError(error);
           })
           .listen((event) {
-            if (event.snapshot.value == null) {
-              controller.add([]);
-              return;
-            }
-
-            final Map<dynamic, dynamic> messagesMap =
-                event.snapshot.value as Map<dynamic, dynamic>;
-
-            final List<ChatMessage> messages = [];
-            messagesMap.forEach((key, value) {
-              if (value is Map) {
-                try {
-                  final messageData = Map<String, dynamic>.from(value);
-                  messageData['id'] = key.toString();
-                  messages.add(ChatMessage.fromRealtimeDatabase(messageData));
-                } catch (e) {
-                  debugPrint('Error parsing message: $e');
-                }
-              }
-            });
-
-            // Sort by timestamp (newest first)
-            messages.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
-            // Update cache
+            final isFirstEvent = !_messageCache.containsKey(chatRoomId);
+            final messages = _parseMessages(event.snapshot.value);
             _messageCache[chatRoomId] = messages;
+            _emitMessages(chatRoomId);
 
-            // Emit messages
-            controller.add(messages);
+            // Early in a month there may be too few messages to scroll, so
+            // fetch the previous month up front.
+            if (isFirstEvent && messages.length < _minInitialMessages) {
+              loadMoreMessages(chatRoomId);
+            }
           });
 
       // Store the subscription for cleanup
@@ -265,6 +252,41 @@ class OptimizedChatService {
       debugPrint('Error setting up messages stream: $e');
       return Stream.value([]);
     }
+  }
+
+  List<ChatMessage> _parseMessages(Object? value) {
+    if (value is! Map) return [];
+
+    final messages = <ChatMessage>[];
+    value.forEach((key, data) {
+      if (data is Map) {
+        try {
+          final messageData = Map<String, dynamic>.from(data);
+          messageData['id'] = key.toString();
+          messages.add(ChatMessage.fromRealtimeDatabase(messageData));
+        } catch (e) {
+          debugPrint('Error parsing message: $e');
+        }
+      }
+    });
+    return messages;
+  }
+
+  /// Emit current-month and loaded historical messages together, newest first.
+  void _emitMessages(String chatRoomId) {
+    final controller = _messageControllers[chatRoomId];
+    if (controller == null || controller.isClosed) return;
+
+    final byId = <String, ChatMessage>{
+      for (final message in [
+        ...?_historicalMessages[chatRoomId],
+        ...?_messageCache[chatRoomId],
+      ])
+        message.id: message,
+    };
+    controller.add(
+      byId.values.toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp)),
+    );
   }
 
   /// Load historical messages from previous partition
@@ -297,50 +319,10 @@ class OptimizedChatService {
               .limitToLast(50)
               .get();
 
-      if (snapshot.value != null && snapshot.value is Map) {
-        final Map<dynamic, dynamic> messagesMap =
-            snapshot.value as Map<dynamic, dynamic>;
-        final List<ChatMessage> history = [];
-
-        messagesMap.forEach((key, value) {
-          if (value is Map) {
-            try {
-              final messageData = Map<String, dynamic>.from(value);
-              messageData['id'] = key.toString();
-              history.add(ChatMessage.fromRealtimeDatabase(messageData));
-            } catch (e) {
-              debugPrint('Error parsing history message: $e');
-            }
-          }
-        });
-
-        history.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
-        // Add to historical cache
-        if (!_historicalMessages.containsKey(chatRoomId)) {
-          _historicalMessages[chatRoomId] = [];
-        }
-        _historicalMessages[chatRoomId]!.addAll(history);
-
-        // Update controller with combined messages (Current + History)
-        final controller = _messageControllers[chatRoomId];
-        if (controller != null && _messageCache.containsKey(chatRoomId)) {
-          final allMessages = [
-            ..._messageCache[chatRoomId]!,
-            ..._historicalMessages[chatRoomId]!,
-          ];
-          // Sort again to be safe
-          allMessages.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
-          // Remove duplicates
-          final uniqueMessages = <String, ChatMessage>{};
-          for (var msg in allMessages) {
-            uniqueMessages.putIfAbsent(msg.id, () => msg);
-          }
-
-          controller.add(uniqueMessages.values.toList());
-        }
-      }
+      _historicalMessages
+          .putIfAbsent(chatRoomId, () => [])
+          .addAll(_parseMessages(snapshot.value));
+      _emitMessages(chatRoomId);
 
       // Update loading pointer
       _currentLoadingPartition[chatRoomId] = partitionToLoad;
@@ -349,96 +331,59 @@ class OptimizedChatService {
     }
   }
 
-  /// Get all chat rooms for current user with pagination
-  Stream<List<Map<String, dynamic>>> getChatRooms({int limit = 20}) {
-    if (currentUserId == null) return Stream.value([]);
+  /// Get the current user's chats, newest first.
+  ///
+  /// Reads the per-user index at `user_chats/{uid}`. `/chat_rooms` itself must
+  /// not be queried: its rules only grant access to individual rooms.
+  Stream<List<Map<String, dynamic>>> getChatRooms({int limit = 100}) {
+    final uid = currentUserId;
+    if (uid == null) return Stream.value([]);
 
-    try {
-      return _database
-          .child('chat_rooms')
-          .orderByChild('metadata/participants/$currentUserId')
-          .equalTo(true)
-          .onValue
-          .handleError((error) {
-            debugPrint('Error getting chat rooms: $error');
-            return <Map<String, dynamic>>[];
-          })
-          .asyncMap((event) async {
-            if (event.snapshot.value == null) return <Map<String, dynamic>>[];
+    return _database
+        .child('user_chats')
+        .child(uid)
+        .orderByChild('lastMessageTime')
+        .limitToLast(limit)
+        .onValue
+        .asyncMap((event) async {
+          final value = event.snapshot.value;
+          if (value is! Map) return <Map<String, dynamic>>[];
 
-            final Map<dynamic, dynamic> chatRoomsMap =
-                event.snapshot.value as Map<dynamic, dynamic>;
-
-            // First pass: collect all chat room metadata and other user IDs
-            final List<_ChatRoomEntry> entries = [];
-
-            for (final entry in chatRoomsMap.entries) {
-              final chatRoomId = entry.key;
-              final chatRoomData = entry.value;
-
-              if (chatRoomData is Map) {
-                final metadata =
-                    chatRoomData['metadata'] as Map<dynamic, dynamic>?;
-                if (metadata != null) {
-                  final participants =
-                      metadata['participants'] as Map<dynamic, dynamic>?;
-                  if (participants != null &&
-                      participants[currentUserId] == true) {
-                    final otherUserId =
-                        participants.keys
-                            .where((id) => id != currentUserId)
-                            .firstOrNull;
-
-                    if (otherUserId != null) {
-                      entries.add(
-                        _ChatRoomEntry(
-                          chatRoomId: chatRoomId.toString(),
-                          otherUserId: otherUserId.toString(),
-                          metadata: metadata,
-                          participants: participants,
-                        ),
-                      );
-                    }
-                  }
-                }
-              }
+          final entries = <String, Map<dynamic, dynamic>>{};
+          value.forEach((chatRoomId, entry) {
+            if (entry is Map && entry['otherUserId'] is String) {
+              entries[chatRoomId.toString()] = entry;
             }
-
-            // PERFORMANCE FIX: Batch-fetch all user profiles at once instead of N+1
-            final otherUserIds = entries.map((e) => e.otherUserId).toList();
-            final userProfiles = await _batchFetchUserProfiles(otherUserIds);
-
-            // Second pass: build chat room list with fetched profiles
-            final List<Map<String, dynamic>> chatRooms = [];
-            for (final entry in entries) {
-              final profile = userProfiles[entry.otherUserId];
-              chatRooms.add({
-                'id': entry.chatRoomId,
-                'chatRoomId': entry.chatRoomId,
-                'otherUserId': entry.otherUserId,
-                'otherUsername': profile?['username'] ?? entry.otherUserId,
-                'profileImageUrl': profile?['profileImageUrl'] ?? '',
-                'lastMessage': entry.metadata['lastMessage'] ?? '',
-                'lastMessageTime': entry.metadata['lastMessageTime'] ?? 0,
-                'lastSenderId': entry.metadata['lastSenderId'] ?? '',
-                'unreadCount': _getUnreadCount(entry.chatRoomId),
-                'participants': entry.participants,
-              });
-            }
-
-            // Sort by last message time (newest first)
-            chatRooms.sort(
-              (a, b) => (b['lastMessageTime'] as int).compareTo(
-                a['lastMessageTime'] as int,
-              ),
-            );
-
-            return chatRooms;
           });
-    } catch (e) {
-      debugPrint('Error setting up chat rooms stream: $e');
-      return Stream.value([]);
-    }
+
+          final userProfiles = await _batchFetchUserProfiles(
+            entries.values.map((e) => e['otherUserId'] as String).toList(),
+          );
+
+          final chatRooms =
+              entries.entries.map((e) {
+                final otherUserId = e.value['otherUserId'] as String;
+                final profile = userProfiles[otherUserId];
+                return <String, dynamic>{
+                  'id': e.key,
+                  'chatRoomId': e.key,
+                  'otherUserId': otherUserId,
+                  'otherUsername': profile?['username'] ?? otherUserId,
+                  'profileImageUrl': profile?['profileImageUrl'] ?? '',
+                  'lastMessage': e.value['lastMessage'] ?? '',
+                  'lastMessageTime': e.value['lastMessageTime'] ?? 0,
+                  'lastSenderId': e.value['lastSenderId'] ?? '',
+                  'unreadCount': _getUnreadCount(e.key),
+                };
+              }).toList();
+
+          chatRooms.sort(
+            (a, b) => (b['lastMessageTime'] as int).compareTo(
+              a['lastMessageTime'] as int,
+            ),
+          );
+          return chatRooms;
+        });
   }
 
   /// Mark messages as read
@@ -490,21 +435,6 @@ class OptimizedChatService {
         .length;
   }
 
-  /// Update message cache
-  void _updateMessageCache(String chatRoomId, ChatMessage message) {
-    if (!_messageCache.containsKey(chatRoomId)) {
-      _messageCache[chatRoomId] = [];
-    }
-
-    _messageCache[chatRoomId]!.insert(0, message);
-
-    // Maintain cache size limit
-    if (_messageCache[chatRoomId]!.length > _maxCacheSize) {
-      _messageCache[chatRoomId] =
-          _messageCache[chatRoomId]!.take(_maxCacheSize).toList();
-    }
-  }
-
   /// Trigger server notification
   Future<void> _triggerServerNotification(
     String receiverId,
@@ -541,6 +471,8 @@ class OptimizedChatService {
 
     // Clear message cache
     _messageCache.clear();
+    _historicalMessages.clear();
+    _currentLoadingPartition.clear();
   }
 
   /// Dispose of a specific chat room
@@ -561,6 +493,8 @@ class OptimizedChatService {
 
     // Remove from cache
     _messageCache.remove(chatRoomId);
+    _historicalMessages.remove(chatRoomId);
+    _currentLoadingPartition.remove(chatRoomId);
   }
 
   /// Get cached messages for a chat room
@@ -584,21 +518,6 @@ class OptimizedChatService {
           .fold(0, (sum, length) => sum + length),
     };
   }
-}
-
-/// Helper class for two-pass chat room processing
-class _ChatRoomEntry {
-  final String chatRoomId;
-  final String otherUserId;
-  final Map<dynamic, dynamic> metadata;
-  final Map<dynamic, dynamic> participants;
-
-  _ChatRoomEntry({
-    required this.chatRoomId,
-    required this.otherUserId,
-    required this.metadata,
-    required this.participants,
-  });
 }
 
 /// Extension on OptimizedChatService for batch user profile fetching

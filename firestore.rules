@@ -132,6 +132,13 @@ service cloud.firestore {
         allow write: if false;
       }
       
+      // Saved searches (private to the owner)
+      match /saved_searches/{searchId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.userId == userId;
+      }
+
       // Payment history subcollection (NEW: Phase 3)
       match /payment_history/{paymentId} {
         allow read: if isOwner(userId) || isAdmin();

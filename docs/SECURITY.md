@@ -47,7 +47,7 @@ To prevent unauthorized API access, automated scrapers, and bot abuse:
 - **Input Validation**: Listing titles (`3..100` chars), descriptions (`10..2000` chars), and numeric price fields are enforced at rule level.
 
 ### 3.2 Realtime Database Protection (`database.rules.json`)
-- **Participant Isolation**: Access to `/chat_rooms/$roomId` requires `auth != null && (data.child('metadata/participants/' + auth.uid).exists() || data.child('participants/' + auth.uid).exists())`.
+- **Participant Isolation**: Access to `/chat_rooms/$roomId` requires the caller's UID to be part of the room ID (`uidA_uidB`) or listed in the room's participants. `/user_chats/$uid` is readable only by that user.
 - **Message Content Limits**: Message strings are validated to `.length <= 5000` characters.
 - **Partition Regex**: Partition keys under messages must match monthly format `^\d{4}_\d{2}$`.
 

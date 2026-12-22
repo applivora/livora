@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -23,6 +24,7 @@ class FirebaseApi {
   // Current chat room tracking
   String? _currentChatRoomId;
   bool _isInChatScreen = false;
+  StreamSubscription<DatabaseEvent>? _chatListSubscription;
 
   // Notification channels
   static const String _chatChannelId = 'chat_notifications';
@@ -156,11 +158,6 @@ class FirebaseApi {
 
       // Listen for authentication state changes
       _auth.authStateChanges().listen(_handleAuthStateChange);
-
-      // Set up chat message listeners if user is already authenticated
-      if (_auth.currentUser != null) {
-        _setupChatMessageListeners();
-      }
 
       debugPrint('Notifications initialized successfully');
       _notificationsInitialized = true;
@@ -497,80 +494,63 @@ class FirebaseApi {
       final user = _auth.currentUser;
       if (user == null) return;
 
-      // PERFORMANCE FIX: Listen only to chat rooms where this user is a participant
-      // instead of downloading the entire chat_rooms node
-      _database
-          .child('chat_rooms')
-          .orderByChild('metadata/participants/${user.uid}')
-          .equalTo(true)
+      // Listen to this user's own chat index; /chat_rooms can't be queried.
+      _chatListSubscription?.cancel();
+      _chatListSubscription = _database
+          .child('user_chats')
+          .child(user.uid)
           .onValue
           .listen(
             (event) async {
-              if (event.snapshot.value != null) {
-                final chatRooms = event.snapshot.value as Map<dynamic, dynamic>;
-                for (final entry in chatRooms.entries) {
-                  final chatRoomId = entry.key;
-                  final chatRoomData = entry.value;
-                  if (chatRoomData is Map) {
-                    final metadata =
-                        chatRoomData['metadata'] as Map<dynamic, dynamic>?;
-                    if (metadata != null) {
-                      final participants = Map<String, dynamic>.from(
-                        metadata['participants'] ?? {},
-                      );
-                      if (participants[user.uid] == true) {
-                        final lastSenderId =
-                            metadata['lastSenderId'] as String?;
-                        final lastMessage = metadata['lastMessage'] as String?;
-                        final lastMessageTime =
-                            metadata['lastMessageTime'] as int?;
+              final chats = event.snapshot.value;
+              if (chats is! Map) return;
 
-                        // Only show notification if:
-                        // 1. Last sender is not the current user (not our own message)
-                        // 2. Message is recent (within last 10 seconds)
-                        // 3. User is not currently in this chat
-                        if (lastSenderId != null &&
-                            lastSenderId != user.uid &&
-                            lastMessageTime != null &&
-                            DateTime.now().millisecondsSinceEpoch -
-                                    lastMessageTime <
-                                10000 &&
-                            !_isUserInChat(chatRoomId.toString())) {
-                          // Fetch sender's username from Firestore
-                          String senderName = 'User';
-                          try {
-                            final doc =
-                                await FirebaseFirestore.instance
-                                    .collection('users')
-                                    .doc(lastSenderId)
-                                    .get();
-                            if (doc.exists) {
-                              final data = doc.data();
-                              senderName =
-                                  data?['username'] ??
-                                  data?['displayName'] ??
-                                  'User';
-                            }
-                          } catch (_) {}
+              for (final entry in chats.entries) {
+                final chat = entry.value;
+                if (chat is! Map) continue;
 
-                          debugPrint(
-                            'Showing notification for message in $chatRoomId',
-                          );
-                          _checkAndShowNotification(
-                            senderId: lastSenderId,
-                            senderName: senderName,
-                            message: lastMessage ?? 'New message',
-                            chatRoomId: chatRoomId.toString(),
-                          );
-                        }
-                      }
-                    }
-                  }
+                final chatRoomId = entry.key.toString();
+                final lastSenderId = chat['lastSenderId'] as String?;
+                final lastMessage = chat['lastMessage'] as String?;
+                final lastMessageTime = chat['lastMessageTime'] as int?;
+
+                // Only show notification if:
+                // 1. Last sender is not the current user (not our own message)
+                // 2. Message is recent (within last 10 seconds)
+                // 3. User is not currently in this chat
+                if (lastSenderId == null ||
+                    lastSenderId == user.uid ||
+                    lastMessageTime == null ||
+                    DateTime.now().millisecondsSinceEpoch - lastMessageTime >=
+                        10000 ||
+                    _isUserInChat(chatRoomId)) {
+                  continue;
                 }
+
+                // Fetch sender's username from Firestore
+                String senderName = 'User';
+                try {
+                  final doc =
+                      await FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(lastSenderId)
+                          .get();
+                  final data = doc.data();
+                  senderName =
+                      data?['username'] ?? data?['displayName'] ?? 'User';
+                } catch (_) {}
+
+                debugPrint('Showing notification for message in $chatRoomId');
+                _checkAndShowNotification(
+                  senderId: lastSenderId,
+                  senderName: senderName,
+                  message: lastMessage ?? 'New message',
+                  chatRoomId: chatRoomId,
+                );
               }
             },
             onError: (error) {
-              debugPrint('Error listening to chat rooms: $error');
+              debugPrint('Error listening to chat list: $error');
             },
           );
 
@@ -584,6 +564,7 @@ class FirebaseApi {
     if (user != null) {
       // User signed in
       debugPrint('User signed in: ${user.uid}');
+      _setupChatMessageListeners();
       // Get and save FCM token for the new user
       _firebaseMessaging.getToken().then((token) {
         if (token != null) {
@@ -593,6 +574,8 @@ class FirebaseApi {
     } else {
       // User signed out
       debugPrint('User signed out');
+      _chatListSubscription?.cancel();
+      _chatListSubscription = null;
       setCurrentChatRoom(null);
       setChatScreenState(false);
       clearAllNotifications();

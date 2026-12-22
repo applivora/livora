@@ -183,11 +183,7 @@ class MonetizationResolver extends ChangeNotifier {
       final user = _auth.currentUser;
       if (user == null) return false;
 
-      // Direct check: isPremium field
-      if (userData['isPremium'] == true) {
-        return true;
-      }
-
+      // isPremium is not checked: it is set on purchase but never cleared on expiry.
       DateTime? parseExpiry(dynamic expiry) {
         if (expiry == null) return null;
         if (expiry is Timestamp) return expiry.toDate();

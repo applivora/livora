@@ -19,6 +19,9 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> {
   final OptimizedChatService _chatService = OptimizedChatService();
   final UserRepository _userService = UserRepository();
+  // Created once so rebuilds (e.g. typing in search) don't resubscribe.
+  late final Stream<List<Map<String, dynamic>>> _chatRooms =
+      _chatService.getChatRooms();
   String searchQuery = '';
   bool showSearchBar = false;
   final TextEditingController _searchController = TextEditingController();
@@ -318,7 +321,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
       ),
       body: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: _chatService.getChatRooms(),
+        stream: _chatRooms,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
@@ -367,16 +370,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
           }
 
           final chatRooms = snapshot.data ?? [];
-          // Debug print to show all chat rooms received
-          debugPrint(
-            'Chat rooms received for user: ${FirebaseAuth.instance.currentUser?.uid}',
-          );
-          for (final chatRoom in chatRooms) {
-            debugPrint(
-              'ChatRoom: id=${chatRoom['id']}, participants=${chatRoom['participants']}',
-            );
-          }
-
           final filteredChatRooms =
               chatRooms.where((chatRoom) {
                 if (searchQuery.isEmpty) return true;

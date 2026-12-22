@@ -19,6 +19,7 @@ class MembershipService {
 
   // Cache for membership status
   bool? _cachedMembershipStatus;
+  String? _cachedUserId;
   DateTime? _lastCheckTime;
   static const Duration _cacheDuration = Duration(minutes: 5);
   bool _isInitialized = false;
@@ -34,6 +35,12 @@ class MembershipService {
 
     final user = _auth.currentUser;
     if (user == null) return false;
+
+    // Never reuse another account's cached status
+    if (_cachedUserId != user.uid) {
+      resetErrorState();
+      _cachedUserId = user.uid;
+    }
 
     // Check cache first
     if (_cachedMembershipStatus != null && _lastCheckTime != null) {
@@ -84,7 +91,8 @@ class MembershipService {
       if (userDoc.exists) {
         data = userDoc.data();
         if (data != null) {
-          if (data['accountStatus'] == 'admin' || data['isPremium'] == true) {
+          // isPremium is not checked: it is set on purchase but never cleared on expiry.
+          if (data['accountStatus'] == 'admin') {
             hasActivePlan = true;
           }
         }
