@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:buddy/config/theme.dart';
@@ -102,7 +103,7 @@ class _EditProfilePageState extends State<EditProfilePage>
     return Container(
       margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.grey[900],
+        color: context.tokens.surface,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -113,7 +114,7 @@ class _EditProfilePageState extends State<EditProfilePage>
             height: 4,
             margin: const EdgeInsets.only(top: 12),
             decoration: BoxDecoration(
-              color: Colors.grey[400],
+              color: context.tokens.textSecondary,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -130,7 +131,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                 color: BuddyTheme.primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(Icons.camera_alt, color: BuddyTheme.primaryColor),
+              child: Icon(Icons.camera_alt, color: context.tokens.primaryText),
             ),
             title: const Text('Camera'),
             onTap: () => Navigator.pop(context, ImageSource.camera),
@@ -142,7 +143,10 @@ class _EditProfilePageState extends State<EditProfilePage>
                 color: BuddyTheme.primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(Icons.photo_library, color: BuddyTheme.primaryColor),
+              child: Icon(
+                Icons.photo_library,
+                color: context.tokens.primaryText,
+              ),
             ),
             title: const Text('Gallery'),
             onTap: () => Navigator.pop(context, ImageSource.gallery),
@@ -287,10 +291,8 @@ class _EditProfilePageState extends State<EditProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    // final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Always use dark mode
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: context.tokens.bg,
       appBar: _buildAppBar(context),
       body: FadeTransition(
         opacity: _fadeAnimation,
@@ -335,10 +337,11 @@ class _EditProfilePageState extends State<EditProfilePage>
       elevation: 0,
       backgroundColor: Colors.transparent,
       leading: IconButton(
+        tooltip: 'Back',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.grey[800],
+            color: context.tokens.surface,
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
@@ -348,14 +351,18 @@ class _EditProfilePageState extends State<EditProfilePage>
               ),
             ],
           ),
-          child: Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+          child: Icon(
+            Icons.arrow_back_ios_new,
+            color: context.tokens.textPrimary,
+            size: 20,
+          ),
         ),
         onPressed: () => Navigator.pop(context),
       ),
-      title: const Text(
+      title: Text(
         'Edit Profile',
         style: TextStyle(
-          color: Colors.white,
+          color: context.tokens.textPrimary,
           fontSize: 24,
           fontWeight: FontWeight.bold,
         ),
@@ -379,10 +386,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withOpacity(0.3),
-                        Colors.white.withOpacity(0.1),
-                      ],
+                      colors: [context.tokens.border, context.tokens.border],
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -417,7 +421,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                                   : Icon(
                                     Icons.person,
                                     size: 60,
-                                    color: Colors.grey[400],
+                                    color: context.tokens.textSecondary,
                                   )),
                     ),
                   ),
@@ -426,7 +430,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                   bottom: 10,
                   right: 10,
                   child: Material(
-                    color: Colors.grey[800],
+                    color: context.tokens.surface,
                     shape: const CircleBorder(),
                     elevation: 3,
                     child: InkWell(
@@ -437,7 +441,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                         height: 36,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: BuddyTheme.primaryColor,
+                          color: context.tokens.primaryFill,
                           border: Border.all(color: Colors.white, width: 2),
                         ),
                         child: const Icon(
@@ -453,9 +457,9 @@ class _EditProfilePageState extends State<EditProfilePage>
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Update your profile photo',
-            style: TextStyle(color: Colors.grey, fontSize: 14),
+            style: TextStyle(color: context.tokens.textSecondary, fontSize: 14),
           ),
         ],
       ),
@@ -506,7 +510,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                 child: IgnorePointer(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(0.25),
+                      color: context.tokens.border.withOpacity(0.25),
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
@@ -514,12 +518,12 @@ class _EditProfilePageState extends State<EditProfilePage>
               ),
             ],
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 8.0, top: 4.0, bottom: 8.0),
             child: Text(
               'Email cannot be changed',
               style: TextStyle(
-                color: Colors.grey,
+                color: context.tokens.textSecondary,
                 fontSize: 12,
                 fontStyle: FontStyle.italic,
               ),
@@ -540,7 +544,7 @@ class _EditProfilePageState extends State<EditProfilePage>
                 child: IgnorePointer(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(0.25),
+                      color: context.tokens.border.withOpacity(0.25),
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
@@ -548,12 +552,12 @@ class _EditProfilePageState extends State<EditProfilePage>
               ),
             ],
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 8.0, top: 4.0, bottom: 8.0),
             child: Text(
               'Phone number cannot be changed',
               style: TextStyle(
-                color: Colors.grey,
+                color: context.tokens.textSecondary,
                 fontSize: 12,
                 fontStyle: FontStyle.italic,
               ),
@@ -568,12 +572,12 @@ class _EditProfilePageState extends State<EditProfilePage>
             validator: (_) => null,
             readOnly: false,
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 8.0, top: 4.0, bottom: 8.0),
             child: Text(
               'You can update your mobile number here',
               style: TextStyle(
-                color: Colors.grey,
+                color: context.tokens.textSecondary,
                 fontSize: 12,
                 fontStyle: FontStyle.italic,
               ),
@@ -592,11 +596,11 @@ class _EditProfilePageState extends State<EditProfilePage>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.grey[900],
+        color: context.tokens.surface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withOpacity(0.06),
             blurRadius: 20,
             offset: const Offset(0, 4),
           ),
@@ -613,15 +617,15 @@ class _EditProfilePageState extends State<EditProfilePage>
                   color: BuddyTheme.primaryColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: BuddyTheme.primaryColor, size: 20),
+                child: Icon(icon, color: context.tokens.primaryText, size: 20),
               ),
               const SizedBox(width: 12),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: context.tokens.textPrimary,
                 ),
               ),
             ],
@@ -649,8 +653,8 @@ class _EditProfilePageState extends State<EditProfilePage>
       maxLines: maxLines,
       validator: validator,
       readOnly: readOnly,
-      style: const TextStyle(
-        color: Colors.white,
+      style: TextStyle(
+        color: context.tokens.textPrimary,
         fontSize: 16,
         fontWeight: FontWeight.w500,
       ),
@@ -662,32 +666,32 @@ class _EditProfilePageState extends State<EditProfilePage>
             color: BuddyTheme.primaryColor.withOpacity(0.1),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, color: BuddyTheme.primaryColor, size: 20),
+          child: Icon(icon, color: context.tokens.primaryText, size: 20),
         ),
         labelText: label,
         hintText: hintText,
-        labelStyle: const TextStyle(
-          color: Colors.grey,
+        labelStyle: TextStyle(
+          color: context.tokens.textSecondary,
           fontWeight: FontWeight.w500,
         ),
-        hintStyle: const TextStyle(color: Colors.grey),
+        hintStyle: TextStyle(color: context.tokens.textSecondary),
         filled: true,
-        fillColor: Colors.grey[800],
+        fillColor: context.tokens.bg,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey, width: 1.5),
+          borderSide: BorderSide(color: context.tokens.border, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: BuddyTheme.primaryColor, width: 2),
+          borderSide: BorderSide(color: context.tokens.primaryText, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red, width: 2),
+          borderSide: BorderSide(color: context.tokens.danger, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(
           vertical: 16,
@@ -703,10 +707,7 @@ class _EditProfilePageState extends State<EditProfilePage>
       height: 56,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            BuddyTheme.primaryColor,
-            BuddyTheme.primaryColor.withOpacity(0.8),
-          ],
+          colors: [context.tokens.primaryFill, context.tokens.primaryFill],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),
@@ -762,10 +763,7 @@ class _EditProfilePageState extends State<EditProfilePage>
       height: 56,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            BuddyTheme.primaryColor,
-            BuddyTheme.primaryColor.withOpacity(0.8),
-          ],
+          colors: [context.tokens.primaryFill, context.tokens.primaryFill],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),
@@ -818,7 +816,7 @@ class _EditProfilePageState extends State<EditProfilePage>
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
-              backgroundColor: Colors.grey[900],
+              backgroundColor: context.tokens.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -1120,8 +1118,8 @@ class _PhoneNumberWithOtpFieldState extends State<PhoneNumberWithOtpField> {
           controller: widget.controller,
           keyboardType: TextInputType.phone,
           enabled: !_isVerified,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: context.tokens.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w500,
           ),
@@ -1135,32 +1133,35 @@ class _PhoneNumberWithOtpFieldState extends State<PhoneNumberWithOtpField> {
               ),
               child: Icon(
                 Icons.phone_outlined,
-                color: BuddyTheme.primaryColor,
+                color: context.tokens.primaryText,
                 size: 20,
               ),
             ),
             labelText: 'Phone Number',
-            labelStyle: const TextStyle(
-              color: Colors.grey,
+            labelStyle: TextStyle(
+              color: context.tokens.textSecondary,
               fontWeight: FontWeight.w500,
             ),
             filled: true,
-            fillColor: Colors.grey[800],
+            fillColor: context.tokens.bg,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey, width: 1.5),
+              borderSide: BorderSide(color: context.tokens.border, width: 1.5),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: BuddyTheme.primaryColor, width: 2),
+              borderSide: BorderSide(
+                color: context.tokens.primaryText,
+                width: 2,
+              ),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.red, width: 2),
+              borderSide: BorderSide(color: context.tokens.danger, width: 2),
             ),
             contentPadding: const EdgeInsets.symmetric(
               vertical: 16,
@@ -1168,9 +1169,10 @@ class _PhoneNumberWithOtpFieldState extends State<PhoneNumberWithOtpField> {
             ),
             suffixIcon:
                 _isVerified
-                    ? Icon(Icons.verified, color: Colors.green)
+                    ? Icon(Icons.verified, color: context.tokens.success)
                     : (_otpSent
                         ? IconButton(
+                          tooltip: 'Confirm code',
                           icon:
                               _isVerifying
                                   ? SizedBox(
@@ -1178,16 +1180,17 @@ class _PhoneNumberWithOtpFieldState extends State<PhoneNumberWithOtpField> {
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: BuddyTheme.primaryColor,
+                                      color: context.tokens.primaryText,
                                     ),
                                   )
                                   : Icon(
                                     Icons.check,
-                                    color: BuddyTheme.primaryColor,
+                                    color: context.tokens.primaryText,
                                   ),
                           onPressed: _isVerifying ? null : _verifyOtp,
                         )
                         : IconButton(
+                          tooltip: 'Send code',
                           icon:
                               _isVerifying
                                   ? SizedBox(
@@ -1195,12 +1198,12 @@ class _PhoneNumberWithOtpFieldState extends State<PhoneNumberWithOtpField> {
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: BuddyTheme.primaryColor,
+                                      color: context.tokens.primaryText,
                                     ),
                                   )
                                   : Icon(
                                     Icons.sms,
-                                    color: BuddyTheme.primaryColor,
+                                    color: context.tokens.primaryText,
                                   ),
                           onPressed: _isVerifying ? null : _sendOtp,
                         )),

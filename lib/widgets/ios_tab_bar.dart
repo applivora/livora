@@ -3,7 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:buddy/config/theme.dart';
+import 'package:buddy/config/livora_tokens.dart';
 
 /// One tab in [IosTabBar].
 class IosTabItem {
@@ -20,8 +20,7 @@ class IosTabItem {
 
 /// Floating, frosted-glass bottom tab bar in an iOS style.
 ///
-/// Optionally shows a round "+" action button in the middle of the pill
-/// (used on the Home tab to open the "list something" sheet).
+/// Optionally shows a round "+" action button in the middle of the pill.
 class IosTabBar extends StatelessWidget {
   final List<IosTabItem> items;
   final int currentIndex;
@@ -86,11 +85,10 @@ class IosTabBar extends StatelessWidget {
               height: _barHeight,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
-                color: const Color(0xCC1C1C1E), // iOS dark material, 80%
+                color: context.tokens.surface.withValues(alpha: 0.88),
                 borderRadius: BorderRadius.circular(32),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  width: 0.8,
+                  color: context.tokens.border,
                 ),
               ),
               child: Row(children: children),
@@ -128,13 +126,15 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const activeColor = BuddyTheme.primaryColor;
-    const inactiveColor = Color(0xFF8E8E93); // iOS system gray
+    final activeColor = context.tokens.primaryText;
+    final inactiveColor = context.tokens.textSecondary;
 
     return Semantics(
       button: true,
       selected: selected,
       label: item.label,
+      excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -201,36 +201,22 @@ class _CenterActionButton extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         button: true,
-        label: 'Add listing',
+        label: 'Post something',
         child: GestureDetector(
           onTap: () {
             HapticFeedback.lightImpact();
             onTap();
           },
           child: Container(
-            width: 46,
-            height: 46,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  BuddyTheme.primaryColor,
-                  Color.lerp(BuddyTheme.primaryColor, Colors.black, 0.25)!,
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: BuddyTheme.primaryColor.withValues(alpha: 0.45),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              color: context.tokens.primaryFill,
             ),
-            child: const Icon(
+            child: Icon(
               CupertinoIcons.add,
-              color: Colors.white,
+              color: context.tokens.onPrimary,
               size: 24,
             ),
           ),

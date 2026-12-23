@@ -272,6 +272,7 @@ class _WishlistPageState extends State<WishlistPage>
           ],
         ),
         child: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back_ios_new, color: primaryBlue, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
@@ -326,10 +327,9 @@ class _WishlistPageState extends State<WishlistPage>
                       : [lightBlue, backgroundColor],
             ),
           ),
-          child: Positioned.fill(
-            child: CustomPaint(
-              painter: _WavesPainter(primaryBlue.withOpacity(0.1)),
-            ),
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _WavesPainter(primaryBlue.withOpacity(0.1)),
           ),
         ),
       ),

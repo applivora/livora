@@ -1,0 +1,41 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'livora.app@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Older app versions upload without an image content type or owner.
+    function validPhoto() {
+      return request.auth != null
+        && resource == null // Replacing a file counts as a create
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/octet-stream')
+        && (!('owner' in request.resource.metadata)
+          || request.resource.metadata.owner == request.auth.uid);
+    }
+
+    function ownsFile() {
+      return request.auth != null
+        && 'owner' in resource.metadata
+        && resource.metadata.owner == request.auth.uid;
+    }
+
+    // Listing, profile, banner and chat photos. Nobody can list the folder.
+    match /{folder}/{file} {
+      allow get: if folder in ['buddy_images', 'chat_images'] && request.auth != null;
+      allow create: if folder in ['buddy_images', 'chat_images'] && validPhoto();
+      allow delete: if folder in ['buddy_images', 'chat_images'] && (ownsFile() || isAdmin());
+    }
+
+    // ID documents: only the person who uploaded them and the owner account.
+    match /id_documents/{uid}/{file} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid && validPhoto();
+      allow delete: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+    }
+  }
+}

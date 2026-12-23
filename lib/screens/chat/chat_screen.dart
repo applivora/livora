@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
+import 'package:buddy/services/analytics_service.dart';
+import 'package:buddy/services/chat_access_service.dart';
+import 'package:buddy/widgets/premium_plan_prompt_sheet.dart';
+import 'package:buddy/services/vibe_profile_service.dart';
+import 'package:buddy/widgets/notification_prompt.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,8 +13,6 @@ import 'package:buddy/services/optimized_chat_service.dart';
 import 'package:buddy/models/chat_message.dart';
 import 'package:buddy/api/firebase_api.dart';
 import 'package:buddy/services/firebase_storage_service.dart';
-import 'package:buddy/services/membership_service.dart';
-import 'package:buddy/widgets/premium_plan_prompt_sheet.dart';
 import 'package:buddy/widgets/common/verification_badge.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -33,11 +37,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _isLoading = false;
   bool _isUploadingImage = false;
   String? _currentChatRoomId;
-  int _sentMessageCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _loadAccess();
     WidgetsBinding.instance.addObserver(this);
     _setupChatRoom();
     _scrollController.addListener(_onScroll);
@@ -120,37 +124,99 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _checkCanSendMessage() async {
-    _sentMessageCount++;
-    if (_sentMessageCount > 10) {
-      final isPro = await MembershipService().hasPrecisionPro();
-      if (!isPro && mounted) {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => const PremiumPlanPromptSheet(),
-        );
-        return false;
+  bool _showSafetyNote = true;
+
+  Future<void> _logChatStarted() async {
+    String? band;
+    try {
+      band = await VibeProfileService().bandWith(widget.otherUserId);
+    } catch (_) {}
+    await AnalyticsService.log('chat_started', {'match_band': band});
+  }
+
+  Widget _buildSafetyNote() {
+    final t = context.tokens;
+    return Container(
+      color: t.surface,
+      padding: const EdgeInsets.only(left: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Stay safe: meet in public, bring a parent or friend, and never pay before visiting.',
+              style: t.label,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            icon: Icon(Icons.close, size: 18, color: t.textSecondary),
+            onPressed: () => setState(() => _showSafetyNote = false),
+          ),
+        ],
+      ),
+    );
+  }
+
+  ChatAccess? _access;
+
+  Future<void> _loadAccess() async {
+    try {
+      final access = await ChatAccessService.check(widget.otherUserId);
+      if (mounted) setState(() => _access = access);
+    } catch (e) {
+      debugPrint('Could not check chat access: $e');
+    }
+  }
+
+  /// False when the monthly free chats are used up. The typed text is kept.
+  Future<bool> _mayStart() async {
+    if (_access?.isNew == false) return true;
+    await _loadAccess(); // A plan may have been bought since the chat opened
+    if (_access?.allowed ?? true) return true;
+    if (mounted) {
+      await showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (_) => const PremiumPlanPromptSheet(),
+      );
+    }
+    return false;
+  }
+
+  /// Bookkeeping after a message was delivered.
+  Future<void> _onSent() async {
+    final access = _access;
+    if (access?.isNew ?? false) {
+      setState(() => _access = const ChatAccess(isNew: false));
+      _logChatStarted();
+      if (access!.remaining != null) {
+        ChatAccessService.recordStart(widget.otherUserId).catchError((
+          Object e,
+        ) {
+          debugPrint('Could not record free chat: $e');
+        });
       }
     }
-    return true;
+    await maybeAskForNotifications(context);
   }
 
   void _sendMessage() async {
-    if (_messageController.text.trim().isEmpty) return;
-
-    final canSend = await _checkCanSendMessage();
-    if (!canSend) return;
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _isLoading) return;
 
     setState(() => _isLoading = true);
 
     try {
+      if (!await _mayStart()) return;
       await _chatService.sendMessage(
         receiverId: widget.otherUserId,
-        content: _messageController.text.trim(),
+        content: text,
       );
-      _messageController.clear();
+      if (mounted) {
+        _messageController.clear();
+        _onSent();
+      }
 
       // Mark messages as read when sending
       if (_currentChatRoomId != null) {
@@ -178,6 +244,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickAndSendImage(ImageSource source) async {
     try {
+      if (!await _mayStart()) return;
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
@@ -185,9 +252,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         maxWidth: 1280,
       );
       if (picked == null) return;
-
-      final canSend = await _checkCanSendMessage();
-      if (!canSend) return;
 
       setState(() => _isUploadingImage = true);
 
@@ -200,6 +264,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         receiverId: widget.otherUserId,
         imageUrl: url,
       );
+      if (mounted) _onSent();
 
       if (_currentChatRoomId != null) {
         await _chatService.markMessagesAsRead(_currentChatRoomId!);
@@ -225,7 +290,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF23262F) : Colors.white,
+      backgroundColor: context.tokens.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -241,7 +306,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1F2937),
+                      color: context.tokens.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -278,10 +343,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               Text(
                                 'Camera',
                                 style: TextStyle(
-                                  color:
-                                      isDark
-                                          ? Colors.white70
-                                          : const Color(0xFF374151),
+                                  color: context.tokens.textSecondary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -320,10 +382,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               Text(
                                 'Gallery',
                                 style: TextStyle(
-                                  color:
-                                      isDark
-                                          ? Colors.white70
-                                          : const Color(0xFF374151),
+                                  color: context.tokens.textSecondary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -372,6 +431,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   top: 40,
                   right: 16,
                   child: IconButton(
+                    tooltip: 'Close',
                     icon: const Icon(
                       Icons.close,
                       color: Colors.white,
@@ -392,8 +452,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF8FAFC),
+      backgroundColor: context.tokens.bg,
       appBar: AppBar(
         title: Row(
           children: [
@@ -433,8 +492,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         child: Text(
                           widget.otherUserName,
                           style: TextStyle(
-                            color:
-                                isDark ? Colors.white : const Color(0xFF1F2937),
+                            color: context.tokens.textPrimary,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -448,7 +506,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Text(
                     'Direct Chat',
                     style: TextStyle(
-                      color: isDark ? Colors.white60 : const Color(0xFF6B7280),
+                      color: context.tokens.textSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),
@@ -458,73 +516,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
-        backgroundColor: isDark ? const Color(0xFF1F1F1F) : Colors.white,
+        backgroundColor: context.tokens.surface,
         elevation: 0,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(
             Icons.arrow_back_ios_new,
-            color: isDark ? Colors.white : const Color(0xFF374151),
+            color: context.tokens.textPrimary,
             size: 20,
           ),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        actions: [
-          IconButton(
-            icon: Icon(
-              Icons.notifications,
-              color: isDark ? Colors.white70 : const Color(0xFF6B7280),
-              size: 22,
-            ),
-            onPressed: () async {
-              try {
-                await _firebaseApi.showTestNotification();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Test notification sent!'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              } catch (e) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Error: $e'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.phone_outlined,
-              color: isDark ? Colors.white70 : const Color(0xFF6B7280),
-              size: 22,
-            ),
-            onPressed: () {
-              // Call functionality can be added here
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.more_vert,
-              color: isDark ? Colors.white70 : const Color(0xFF6B7280),
-              size: 22,
-            ),
-            onPressed: () {
-              // More options can be added here
-            },
-          ),
-        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(
-            height: 1,
-            color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB),
-          ),
+          child: Container(height: 1, color: context.tokens.border),
         ),
       ),
       body: Column(
@@ -534,15 +541,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF23262F) : const Color(0xFFF3F4F6),
+              color: context.tokens.surface,
               border: Border(
-                bottom: BorderSide(
-                  color:
-                      isDark
-                          ? const Color(0xFF374151)
-                          : const Color(0xFFE5E7EB),
-                  width: 1,
-                ),
+                bottom: BorderSide(color: context.tokens.border, width: 1),
               ),
             ),
             child: Row(
@@ -551,13 +552,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Icon(
                   Icons.chat_bubble_outline,
                   size: 14,
-                  color: isDark ? Colors.white60 : const Color(0xFF6B7280),
+                  color: context.tokens.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   'Messages with ${widget.otherUserName}',
                   style: TextStyle(
-                    color: isDark ? Colors.white70 : const Color(0xFF6B7280),
+                    color: context.tokens.textSecondary,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -565,6 +566,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
+          if (_showSafetyNote) _buildSafetyNote(),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
               stream: _chatService.getMessages(widget.otherUserId),
@@ -579,16 +581,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Icon(
                             Icons.error_outline,
                             size: 48,
-                            color: isDark ? Colors.red[400] : Colors.red[600],
+                            color: context.tokens.danger,
                           ),
                           const SizedBox(height: 16),
                           Text(
                             'Error loading messages',
                             style: TextStyle(
-                              color:
-                                  isDark
-                                      ? Colors.white
-                                      : const Color(0xFF374151),
+                              color: context.tokens.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w500,
                             ),
@@ -597,10 +596,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Text(
                             '${snapshot.error}',
                             style: TextStyle(
-                              color:
-                                  isDark
-                                      ? Colors.white60
-                                      : const Color(0xFF6B7280),
+                              color: context.tokens.textSecondary,
                               fontSize: 14,
                             ),
                             textAlign: TextAlign.center,
@@ -633,29 +629,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             width: 80,
                             height: 80,
                             decoration: BoxDecoration(
-                              color:
-                                  isDark
-                                      ? const Color(0xFF374151)
-                                      : const Color(0xFFF3F4F6),
+                              color: context.tokens.border,
                               borderRadius: BorderRadius.circular(40),
                             ),
                             child: Icon(
                               Icons.home_work_outlined,
                               size: 40,
-                              color:
-                                  isDark
-                                      ? Colors.white54
-                                      : const Color(0xFF9CA3AF),
+                              color: context.tokens.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 24),
                           Text(
                             'Start your conversation',
                             style: TextStyle(
-                              color:
-                                  isDark
-                                      ? Colors.white
-                                      : const Color(0xFF374151),
+                              color: context.tokens.textPrimary,
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
                             ),
@@ -664,10 +651,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Text(
                             'Ask about property details, schedule a viewing,\nor discuss your requirements',
                             style: TextStyle(
-                              color:
-                                  isDark
-                                      ? Colors.white60
-                                      : const Color(0xFF6B7280),
+                              color: context.tokens.textSecondary,
                               fontSize: 14,
                               height: 1.5,
                             ),
@@ -744,10 +728,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               decoration: BoxDecoration(
                                 color:
                                     isMe
-                                        ? const Color(0xFF3B82F6)
-                                        : (isDark
-                                            ? const Color(0xFF374151)
-                                            : Colors.white),
+                                        ? context.tokens.primaryFill
+                                        : (context.tokens.surface),
                                 borderRadius: BorderRadius.only(
                                   topLeft: const Radius.circular(16),
                                   topRight: const Radius.circular(16),
@@ -844,9 +826,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         color:
                                             isMe
                                                 ? Colors.white
-                                                : (isDark
-                                                    ? Colors.white
-                                                    : const Color(0xFF374151)),
+                                                : (context.tokens.textPrimary),
                                         fontSize: 15,
                                         height: 1.4,
                                         fontWeight: FontWeight.w400,
@@ -928,18 +908,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ],
               ),
             ),
+          if (_access case ChatAccess(isNew: true, :final remaining?))
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                remaining == 0
+                    ? 'No free chats left this month. Replies are always free.'
+                    : '$remaining free ${remaining == 1 ? 'chat' : 'chats'} left this month',
+                style: context.tokens.label,
+                textAlign: TextAlign.center,
+              ),
+            ),
           Container(
             padding: const EdgeInsets.fromLTRB(12, 12, 16, 8),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1F1F1F) : Colors.white,
+              color: context.tokens.surface,
               border: Border(
-                top: BorderSide(
-                  color:
-                      isDark
-                          ? const Color(0xFF374151)
-                          : const Color(0xFFE5E7EB),
-                  width: 1,
-                ),
+                top: BorderSide(color: context.tokens.border, width: 1),
               ),
             ),
             child: SafeArea(
@@ -948,10 +933,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   IconButton(
                     icon: Icon(
                       Icons.add_photo_alternate_outlined,
-                      color:
-                          isDark
-                              ? const Color(0xFF9CA3AF)
-                              : const Color(0xFF4B5563),
+                      color: context.tokens.textSecondary,
                     ),
                     onPressed:
                         _isUploadingImage ? null : _showImageSourcePicker,
@@ -963,33 +945,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       decoration: InputDecoration(
                         hintText: 'Type your message...',
                         hintStyle: TextStyle(
-                          color:
-                              isDark ? Colors.white54 : const Color(0xFF9CA3AF),
+                          color: context.tokens.textSecondary,
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                         ),
                         filled: true,
-                        fillColor:
-                            isDark
-                                ? const Color(0xFF374151)
-                                : const Color(0xFFF9FAFB),
+                        fillColor: context.tokens.bg,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide(
-                            color:
-                                isDark
-                                    ? const Color(0xFF4B5563)
-                                    : const Color(0xFFE5E7EB),
+                            color: context.tokens.border,
                             width: 1,
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide(
-                            color:
-                                isDark
-                                    ? const Color(0xFF4B5563)
-                                    : const Color(0xFFE5E7EB),
+                            color: context.tokens.border,
                             width: 1,
                           ),
                         ),
@@ -1006,7 +978,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF374151),
+                        color: context.tokens.textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.w400,
                       ),

@@ -130,7 +130,8 @@ class OptimizedDataService {
       // Get last document for next page
       DocumentSnapshot? nextLastDocument;
       if (docs.isNotEmpty) {
-        nextLastDocument = docs.last;
+        // Not docs.last: that is the extra row fetched to detect more pages
+        nextLastDocument = docs[(hasMore ? pageSize : docs.length) - 1];
       }
 
       // Cache the result
@@ -230,7 +231,8 @@ class OptimizedDataService {
 
       DocumentSnapshot? nextLastDocument;
       if (docs.isNotEmpty) {
-        nextLastDocument = docs.last;
+        // Not docs.last: that is the extra row fetched to detect more pages
+        nextLastDocument = docs[(hasMore ? pageSize : docs.length) - 1];
       }
 
       _saveToCache(cacheKey, data, nextLastDocument?.id);
@@ -321,7 +323,8 @@ class OptimizedDataService {
 
       DocumentSnapshot? nextLastDocument;
       if (docs.isNotEmpty) {
-        nextLastDocument = docs.last;
+        // Not docs.last: that is the extra row fetched to detect more pages
+        nextLastDocument = docs[(hasMore ? pageSize : docs.length) - 1];
       }
 
       _saveToCache(cacheKey, data, nextLastDocument?.id);
@@ -406,7 +409,8 @@ class OptimizedDataService {
 
       DocumentSnapshot? nextLastDocument;
       if (docs.isNotEmpty) {
-        nextLastDocument = docs.last;
+        // Not docs.last: that is the extra row fetched to detect more pages
+        nextLastDocument = docs[(hasMore ? pageSize : docs.length) - 1];
       }
 
       _saveToCache(cacheKey, data, nextLastDocument?.id);

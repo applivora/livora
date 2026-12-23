@@ -1,5 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
+import 'package:buddy/services/account_service.dart';
+import 'package:buddy/widgets/delete_account_dialog.dart';
+import 'package:buddy/screens/settings/component_gallery_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:buddy/config/theme.dart';
 
@@ -117,18 +122,17 @@ class _SettingsPageState extends State<SettingsPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? Colors.black : BuddyTheme.backgroundPrimaryColor,
+      backgroundColor: context.tokens.bg,
       appBar: AppBar(
         title: const Text(
           'Settings',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor:
-            isDark ? Colors.black : BuddyTheme.backgroundPrimaryColor,
+        backgroundColor: context.tokens.bg,
         elevation: 0,
-        foregroundColor: isDark ? Colors.white : Colors.black,
+        foregroundColor: context.tokens.textPrimary,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
@@ -175,7 +179,7 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(
                 fontSize: BuddyTheme.fontSizeLg,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : Colors.black,
+                color: context.tokens.textPrimary,
               ),
             ),
           ),
@@ -186,6 +190,20 @@ class _SettingsPageState extends State<SettingsPage> {
               iconColor: Colors.blue,
               title: 'Change Email / Password',
               onTap: () => _showChangeEmailPasswordDialog(),
+              isDark: isDark,
+            ),
+          if (kDebugMode)
+            _buildMenuOption(
+              icon: Icons.widgets_outlined,
+              iconColor: Colors.teal,
+              title: 'Component gallery (debug)',
+              onTap:
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ComponentGalleryScreen(),
+                    ),
+                  ),
               isDark: isDark,
             ),
           _buildMenuOption(
@@ -231,7 +249,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(
               fontSize: BuddyTheme.fontSizeMd,
               fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : BuddyTheme.textPrimaryColor,
+              color: context.tokens.textPrimary,
             ),
           ),
           trailing: Switch(
@@ -269,7 +287,7 @@ class _SettingsPageState extends State<SettingsPage> {
               BuddyTheme.iconSizeMd +
               BuddyTheme.spacingXs,
           endIndent: BuddyTheme.spacingMd,
-          color: isDark ? Colors.white24 : BuddyTheme.dividerColor,
+          color: context.tokens.border,
         ),
       ],
     );
@@ -300,15 +318,12 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(
               fontSize: BuddyTheme.fontSizeMd,
               fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : BuddyTheme.textPrimaryColor,
+              color: context.tokens.textPrimary,
             ),
           ),
           trailing:
               trailing ??
-              Icon(
-                Icons.chevron_right,
-                color: isDark ? Colors.white54 : BuddyTheme.textSecondaryColor,
-              ),
+              Icon(Icons.chevron_right, color: context.tokens.textSecondary),
           onTap: onTap,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: BuddyTheme.spacingMd,
@@ -323,7 +338,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 BuddyTheme.iconSizeMd +
                 BuddyTheme.spacingXs,
             endIndent: BuddyTheme.spacingMd,
-            color: isDark ? Colors.white24 : BuddyTheme.dividerColor,
+            color: context.tokens.border,
           ),
       ],
     );
@@ -769,94 +784,19 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _showDeleteAccountDialog() {
-    showDialog(
+  Future<void> _showDeleteAccountDialog() async {
+    final deleted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder:
-          (context) => AlertDialog(
-            title: const Text(
-              'Delete Account',
-              style: TextStyle(color: BuddyTheme.errorColor),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.warning,
-                  size: 48,
-                  color: BuddyTheme.errorColor,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'This action cannot be undone. All your data will be permanently deleted.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.w500),
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(BuddyTheme.borderRadiusMd),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  try {
-                    final user = FirebaseAuth.instance.currentUser;
-                    if (user != null) {
-                      // Delete user data from Firestore
-                      await FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(user.uid)
-                          .delete();
-
-                      await FirebaseFirestore.instance
-                          .collection('user_settings')
-                          .doc(user.uid)
-                          .delete();
-
-                      // Clear all caches before account deletion
-                      // Cache clearing handled by OptimizedDataService
-
-                      // Delete user account
-                      await user.delete();
-
-                      if (!context.mounted) return;
-                      Navigator.pop(context);
-                      Navigator.pushNamedAndRemoveUntil(
-                        context,
-                        '/auth-options',
-                        (route) => false,
-                      );
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Account deleted successfully'),
-                          backgroundColor: BuddyTheme.successColor,
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Error deleting account: $e'),
-                        backgroundColor: BuddyTheme.errorColor,
-                      ),
-                    );
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: BuddyTheme.errorColor,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Delete Account'),
-              ),
-            ],
-          ),
+          (_) =>
+              const DeleteAccountDialog(delete: AccountService.deleteAccount),
+    );
+    if (deleted != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pushNamedAndRemoveUntil(context, '/auth-options', (_) => false);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Your account was deleted')),
     );
   }
 }

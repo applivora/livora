@@ -42,7 +42,7 @@ function getRazorpayKeyId() {
     return process.env.RAZORPAY_KEY_ID || "rzp_test_TZXwTxTR6YC58u";
 }
 
-// Safe helper to resolve Razorpay Key Secret (defineSecret param or process.env or test fallback)
+// Safe helper to resolve Razorpay Key Secret (defineSecret param or process.env)
 function getRazorpayKeySecret() {
     try {
         if (typeof RAZORPAY_KEY_SECRET.value === "function") {
@@ -50,7 +50,7 @@ function getRazorpayKeySecret() {
             if (val) return val;
         }
     } catch (_) {}
-    return process.env.RAZORPAY_KEY_SECRET || "qYUA9ZtCMtrx4Z3pUPQYu3i3";
+    return process.env.RAZORPAY_KEY_SECRET || "";
 }
 
 // Safe helper to resolve Razorpay Webhook Secret (defineSecret param or process.env)

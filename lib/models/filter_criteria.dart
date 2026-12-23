@@ -1,5 +1,10 @@
+import 'package:buddy/models/sharing_types.dart';
+
 /// Filter criteria model for Rooms, Flatmates, Hostels, and Services
 class FilterCriteria {
+  /// Top of the budget slider, meaning this much or more.
+  static const double budgetLimit = 50000;
+
   final double minBudget;
   final double maxBudget;
   final String location;
@@ -57,13 +62,14 @@ class FilterCriteria {
     String? flatSize,
     List<String>? amenities,
     List<String>? lifestyleTags,
+    bool clearMoveIn = false,
   }) {
     return FilterCriteria(
       minBudget: minBudget ?? this.minBudget,
       maxBudget: maxBudget ?? this.maxBudget,
       location: location ?? this.location,
       genderPreference: genderPreference ?? this.genderPreference,
-      moveInDate: moveInDate ?? this.moveInDate,
+      moveInDate: clearMoveIn ? null : moveInDate ?? this.moveInDate,
       roomType: roomType ?? this.roomType,
       flatSize: flatSize ?? this.flatSize,
       amenities: amenities ?? List.from(this.amenities),
@@ -108,6 +114,13 @@ class FilterCriteria {
   /// Convenience alias for [genderPreference], used by filtering pages
   String? get gender => (genderPreference != 'All') ? genderPreference : null;
 
+  /// [roomType] also holds a sharing type for PGs and a type for services.
+  String get roomTypeLabel => [
+    for (final s in sharingTypes)
+      if (s.roomTypeKey == roomType) s.label,
+    roomType,
+  ].first;
+
   /// Returns a human-readable summary of the active filters
   String formatSummary() {
     final parts = <String>[];
@@ -116,7 +129,7 @@ class FilterCriteria {
       parts.add('₹${minBudget.toInt()}-${maxBudget >= 50000 ? '50k+' : '₹${maxBudget.toInt()}'}');
     }
     if (genderPreference != 'All') parts.add(genderPreference);
-    if (roomType != 'All') parts.add(roomType);
+    if (roomType != 'All') parts.add(roomTypeLabel);
     if (flatSize != 'All') parts.add(flatSize);
     if (amenities.isNotEmpty) parts.add('${amenities.length} amenities');
     if (lifestyleTags.isNotEmpty) parts.add('${lifestyleTags.length} tags');

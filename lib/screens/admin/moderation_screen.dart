@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:buddy/screens/admin/id_review_screen.dart';
 
 /// Simple admin moderation screen
 class ModerationScreen extends StatefulWidget {
@@ -92,9 +93,24 @@ class _ModerationScreenState extends State<ModerationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return DefaultTabController(length: 3, child: _buildScaffold(context));
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Moderation Dashboard'),
+        actions: [
+          IconButton(
+            tooltip: 'ID checks',
+            icon: const Icon(Icons.badge_outlined),
+            onPressed:
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const IdReviewScreen()),
+                ),
+          ),
+        ],
         bottom: TabBar(
           tabs: const [
             Tab(text: 'Pending'),

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class PhoneVerificationPage extends StatefulWidget {
   const PhoneVerificationPage({super.key});
@@ -16,7 +15,6 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
     with TickerProviderStateMixin {
   final PageController _pageController = PageController();
   final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _fullNameController = TextEditingController();
   final List<TextEditingController> _otpControllers = List.generate(
     6,
     (index) => TextEditingController(),
@@ -36,7 +34,6 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
 
   int currentPage = 0;
   String phoneNumber = '';
-  String fullName = '';
 
   @override
   void initState() {
@@ -57,7 +54,6 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
   void dispose() {
     _slideController.dispose();
     _phoneController.dispose();
-    _fullNameController.dispose();
     for (var controller in _otpControllers) {
       controller.dispose();
     }
@@ -142,45 +138,9 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
           credential,
         );
 
-        // Check if user exists in Firestore and has both username and phone
-        DocumentSnapshot userDoc =
-            await FirebaseFirestore.instance
-                .collection('users')
-                .doc(userCredential.user!.uid)
-                .get();
-
-        setState(() {
-          _isLoading = false;
-        });
-
-        final userData = userDoc.data() as Map<String, dynamic>?;
-        final hasName =
-            userData != null &&
-            userData['username'] != null &&
-            (userData['username'] as String).trim().isNotEmpty;
-        final hasPhone =
-            userData != null &&
-            userData['phone'] != null &&
-            (userData['phone'] as String).trim().isNotEmpty;
-
-        if (userDoc.exists && hasName && hasPhone) {
-          // User already exists and profile is complete, redirect to homepage
-          if (mounted) {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/home',
-              (route) => false,
-            );
-          }
-        } else {
-          // New user or incomplete profile, continue to name input page
-          setState(() {
-            currentPage = 2;
-          });
-          _pageController.nextPage(
-            duration: Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-          );
+        if (userCredential.user != null && mounted) {
+          // The splash screen asks for a name if this account is new
+          Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
         }
       } catch (e) {
         setState(() {
@@ -203,83 +163,6 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
     }
   }
 
-  void _submitFullName() async {
-    if (_fullNameController.text.trim().isNotEmpty) {
-      setState(() {
-        fullName = _fullNameController.text.trim();
-        _isLoading = true;
-      });
-
-      try {
-        // Get current user
-        final User? user = _auth.currentUser;
-
-        if (user != null) {
-          // Update display name in Firebase Auth
-          await user.updateDisplayName(fullName);
-
-          // Store user data in Firestore. Only set accountStatus/createdAt
-          // for new users so an existing admin or suspended status is kept.
-          final userRef = FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid);
-          final existing = await userRef.get();
-          await userRef.set({
-            'userId': user.uid,
-            'username': fullName,
-            'phone': '+91$phoneNumber',
-            if (!existing.exists) 'accountStatus': 'active',
-            if (!existing.exists)
-              'createdAt': DateTime.now().toIso8601String(),
-          }, SetOptions(merge: true));
-
-          setState(() {
-            _isLoading = false;
-          });
-
-          // Show success message
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Welcome, $fullName! Registration completed successfully.',
-              ),
-              backgroundColor: isDark ? const Color(0xFF28A745) : Colors.green,
-              duration: Duration(seconds: 3),
-            ),
-          );
-
-          // Navigate to homepage and remove all previous routes
-          if (mounted) {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/home',
-              (route) => false,
-            );
-          }
-        } else {
-          throw Exception('User not found');
-        }
-      } catch (e) {
-        setState(() {
-          _isLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error saving user data. Please try again.'),
-            backgroundColor: isDark ? const Color(0xFFE74C3C) : Colors.red,
-          ),
-        );
-      }
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Please enter your full name'),
-          backgroundColor: isDark ? const Color(0xFFE74C3C) : Colors.red,
-        ),
-      );
-    }
-  }
-
   void _goBack() {
     if (currentPage > 0) {
       setState(() {
@@ -296,15 +179,9 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
   }
 
   void _onVerificationComplete() {
-    setState(() {
-      _isLoading = false;
-      currentPage = 2;
-    });
-    _pageController.animateToPage(
-      2,
-      duration: Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
+    if (mounted) {
+      Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
+    }
   }
 
   void _resendOTP() async {
@@ -452,6 +329,7 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
         leading:
             currentPage > 0
                 ? IconButton(
+                  tooltip: 'Back',
                   icon: Icon(
                     Icons.arrow_back,
                     color: isDark ? Colors.white : const Color(0xFF1E3A8A),
@@ -460,11 +338,7 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
                 )
                 : null,
         title: Text(
-          currentPage == 0
-              ? 'Verification'
-              : currentPage == 1
-              ? 'OTP Verification'
-              : 'Complete Profile',
+          currentPage == 0 ? 'Verification' : 'OTP Verification',
           style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
         ),
       ),
@@ -473,11 +347,7 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
           PageView(
             controller: _pageController,
             physics: NeverScrollableScrollPhysics(),
-            children: [
-              _buildPhoneInputPage(),
-              _buildOTPVerificationPage(),
-              _buildFullNamePage(),
-            ],
+            children: [_buildPhoneInputPage(), _buildOTPVerificationPage()],
           ),
           if (_isLoading)
             Container(
@@ -815,126 +685,6 @@ class _PhoneVerificationPageState extends State<PhoneVerificationPage>
                       )
                       : Text(
                         'Verify & Proceed',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFullNamePage() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(24),
-      child: Column(
-        children: [
-          SizedBox(height: 60),
-
-          // User Profile Icon or Animation
-          SizedBox(
-            height: 200,
-            child: Icon(Icons.person_outline, size: 120, color: primaryColor),
-          ),
-
-          SizedBox(height: 40),
-
-          Text(
-            'What\'s your name?',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-            ),
-          ),
-
-          SizedBox(height: 12),
-
-          Text(
-            'Please enter your full name to complete\nyour profile setup',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, color: subtitleColor, height: 1.5),
-          ),
-
-          SizedBox(height: 50),
-
-          // Full Name Input
-          Container(
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderColor, width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: shadowColor,
-                  blurRadius: 8,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: TextField(
-              controller: _fullNameController,
-              keyboardType: TextInputType.name,
-              textCapitalization: TextCapitalization.words,
-              style: TextStyle(fontSize: 16, color: textColor),
-              decoration: InputDecoration(
-                hintText: 'Enter your full name',
-                hintStyle: TextStyle(color: hintColor),
-                prefixIcon: Icon(Icons.person, color: primaryColor),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
-                ),
-              ),
-            ),
-          ),
-
-          SizedBox(height: 40),
-
-          // Continue Button
-          Container(
-            width: double.infinity,
-            height: 56,
-            decoration: BoxDecoration(
-              color: primaryColor,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                  color: shadowColor,
-                  blurRadius: 8,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _submitFullName,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shadowColor: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child:
-                  _isLoading
-                      ? SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white,
-                          ),
-                          strokeWidth: 2,
-                        ),
-                      )
-                      : Text(
-                        'Complete Registration',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,

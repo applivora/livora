@@ -105,14 +105,10 @@ class FirebaseApi {
         return;
       }
 
-      // Request permissions with timeout
+      // Only read the status here. The user is asked after a first message or
+      // saved search.
       final settings = await _firebaseMessaging
-          .requestPermission(
-            alert: true,
-            badge: true,
-            sound: true,
-            provisional: false,
-          )
+          .getNotificationSettings()
           .timeout(const Duration(seconds: 5));
 
       if (settings.authorizationStatus == AuthorizationStatus.authorized) {

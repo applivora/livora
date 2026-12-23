@@ -26,15 +26,25 @@ class VerificationBadge extends StatelessWidget {
       return StreamBuilder<VerificationStatus>(
         stream: VerificationService().getVerificationStatusStream(userId),
         builder: (context, snapshot) {
-          final verified = snapshot.data?.isVerified ?? isVerified;
-          return _buildBadgeContent(context, verified);
+          // Show nothing until the real status arrives
+          final status = snapshot.data;
+          if (status == null) return const SizedBox.shrink();
+          return _buildBadgeContent(
+            context,
+            status.isVerified,
+            basis: status.badgeBasis,
+          );
         },
       );
     }
     return _buildBadgeContent(context, isVerified);
   }
 
-  Widget _buildBadgeContent(BuildContext context, bool verified) {
+  Widget _buildBadgeContent(
+    BuildContext context,
+    bool verified, {
+    String? basis,
+  }) {
     if (!verified) {
       if (showLabel && onTap != null) {
         return InkWell(
@@ -110,6 +120,11 @@ class VerificationBadge extends StatelessWidget {
 
     if (!showTooltip) return badge;
 
-    return Tooltip(message: 'Verified User', child: badge);
+    return Tooltip(
+      message: basis ?? 'Verified User',
+      // Tap (not only long press) reveals what the badge is based on
+      triggerMode: onTap == null ? TooltipTriggerMode.tap : null,
+      child: badge,
+    );
   }
 }

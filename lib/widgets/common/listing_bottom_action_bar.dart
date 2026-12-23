@@ -1,35 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:buddy/config/theme.dart';
+import 'package:buddy/config/category_style.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:buddy/services/user_repository.dart';
+import 'package:buddy/widgets/listing/listing_card.dart' show PriceText;
 import 'package:buddy/widgets/premium_plan_prompt_sheet.dart';
 import 'package:buddy/screens/chat/chat_screen.dart';
 
-/// Reusable sticky bottom action bar for listing detail pages (Call & Message).
+/// Price and contact buttons that stay at the bottom of a detail page.
 class ListingBottomActionBar extends StatelessWidget {
   final String? phone;
   final String? otherUserId;
   final String? otherUserName;
+  final String category;
+  final String? price;
+
+  /// What the price is for, such as a room type.
+  final String? priceNote;
 
   const ListingBottomActionBar({
     super.key,
     this.phone,
     required this.otherUserId,
     this.otherUserName,
+    this.category = 'room',
+    this.price,
+    this.priceNote,
   });
 
-  Future<void> _handleCall(BuildContext context) async {
-    if (phone == null || phone!.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No phone number available.')),
-      );
-      return;
-    }
+  void _say(BuildContext context, String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+  Future<void> _call(BuildContext context) async {
     if (!await UserRepository.hasActivePlan()) {
       if (context.mounted) {
-        showModalBottomSheet(
+        showModalBottomSheet<void>(
           context: context,
           backgroundColor: Colors.transparent,
           isScrollControlled: true,
@@ -38,51 +44,22 @@ class ListingBottomActionBar extends StatelessWidget {
       }
       return;
     }
-
-    final Uri phoneUri = Uri(scheme: 'tel', path: phone!.trim());
-    await launchUrl(phoneUri);
+    await launchUrl(Uri(scheme: 'tel', path: phone!.trim()));
   }
 
-  Future<void> _handleMessage(BuildContext context) async {
-    if (!await UserRepository.hasActivePlan() &&
-        !await UserRepository.hasActiveListing()) {
-      if (context.mounted) {
-        showModalBottomSheet(
-          context: context,
-          backgroundColor: Colors.transparent,
-          isScrollControlled: true,
-          builder: (ctx) => const PremiumPlanPromptSheet(),
-        );
-      }
-      return;
-    }
-
-    if (otherUserId == null || otherUserId!.isEmpty) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No user ID found for this user.')),
-        );
-      }
-      return;
-    }
-
-    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUserId == otherUserId) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('You cannot chat with yourself.')),
-        );
-      }
-      return;
-    }
-
-    if (context.mounted) {
+  void _message(BuildContext context) {
+    final other = otherUserId ?? '';
+    if (other.isEmpty) {
+      _say(context, 'This person cannot be messaged.');
+    } else if (other == FirebaseAuth.instance.currentUser?.uid) {
+      _say(context, 'This is your own listing.');
+    } else {
       Navigator.push(
         context,
         MaterialPageRoute(
           builder:
-              (context) => ChatScreen(
-                otherUserId: otherUserId!,
+              (_) => ChatScreen(
+                otherUserId: other,
                 otherUserName: otherUserName ?? 'User',
               ),
         ),
@@ -92,43 +69,108 @@ class ListingBottomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasPhone = phone != null && phone!.trim().isNotEmpty;
+    final t = context.tokens;
+    final style = CategoryStyle.of(category);
+    final hasPhone = phone?.trim().isNotEmpty ?? false;
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
+    // People call a mess or a plumber; they message about a home
+    final callFirst = hasPhone && category == 'service';
 
-    return Container(
-      padding: const EdgeInsets.all(BuddyTheme.spacingMd),
-      child: SafeArea(
-        child:
-            hasPhone
-                ? Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _handleCall(context),
-                        icon: const Icon(Icons.phone),
-                        label: const Text('Call'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: BuddyTheme.primaryColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: BuddyTheme.spacingMd),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _handleMessage(context),
-                        icon: const Icon(Icons.chat),
-                        label: const Text('Message'),
-                      ),
-                    ),
-                  ],
-                )
-                : SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _handleMessage(context),
-                    icon: const Icon(Icons.chat),
-                    label: const Text('Message'),
-                  ),
+    Widget main(IconData icon, String label, VoidCallback onPressed) =>
+        FilledButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20),
+          label: Text(label),
+          style: FilledButton.styleFrom(
+            backgroundColor: style.fill,
+            foregroundColor: t.onPrimary,
+            minimumSize: const Size(132, LivoraTokens.minTouch),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(LivoraTokens.radiusInput),
+            ),
+          ),
+        );
+    Widget side(IconData icon, String label, VoidCallback onPressed) => Padding(
+      padding: const EdgeInsets.only(right: LivoraTokens.space8),
+      child: IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon),
+        tooltip: label,
+        style: IconButton.styleFrom(
+          foregroundColor: style.accent(context),
+          fixedSize: const Size.square(LivoraTokens.minTouch),
+          side: BorderSide(color: t.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LivoraTokens.radiusInput),
+          ),
+        ),
+      ),
+    );
+    final buttons = [
+      if (callFirst)
+        side(Icons.chat_bubble_outline, 'Message', () => _message(context))
+      else if (hasPhone)
+        side(Icons.call_outlined, 'Call', () => _call(context)),
+      if (callFirst)
+        main(Icons.call, 'Call', () => _call(context))
+      else
+        main(Icons.chat_bubble, 'Message', () => _message(context)),
+    ];
+    final cost =
+        price == null
+            ? null
+            : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: PriceText(price!, style: t.section),
                 ),
+                if (priceNote != null)
+                  Text(
+                    priceNote!,
+                    style: t.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border(top: BorderSide(color: t.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: LivoraTokens.space16,
+            vertical: LivoraTokens.space12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (large && cost != null) ...[
+                cost,
+                const SizedBox(height: LivoraTokens.space8),
+              ],
+              Row(
+                children: [
+                  if (!large && cost != null) ...[
+                    Expanded(child: cost),
+                    const SizedBox(width: LivoraTokens.space12),
+                    ...buttons,
+                  ] else ...[
+                    ...buttons.take(buttons.length - 1),
+                    Expanded(child: buttons.last),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

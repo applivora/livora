@@ -34,11 +34,28 @@ service cloud.firestore {
         .hasAny(['accountStatus', 'isPremium']);
     }
 
+    // Owners may queue an ID check, but never mark themselves verified
+    function touchesVerificationFields() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['idVerified', 'idReviewedAt'])
+        || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['idStatus'])
+            && request.resource.data.get('idStatus', '') != 'pending')
+        || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['emailVerified'])
+            && request.resource.data.get('emailVerified', false) != false
+            && request.auth.token.email_verified != true);
+    }
+
     function createsWithPrivilegedUserFields() {
       return (request.resource.data.keys().hasAny(['accountStatus']) &&
               request.resource.data.accountStatus != 'active') ||
              (request.resource.data.keys().hasAny(['isPremium']) &&
-              request.resource.data.isPremium != false);
+              request.resource.data.isPremium != false) ||
+             request.resource.data.keys().hasAny(['idVerified', 'idReviewedAt']) ||
+             request.resource.data.get('idStatus', 'none') != 'none' ||
+             (request.resource.data.get('emailVerified', false) != false &&
+              request.auth.token.email_verified != true);
     }
     
     // Validate listing data on create
@@ -111,6 +128,133 @@ service cloud.firestore {
     // USER MANAGEMENT
     // ============================================================================
     
+    // Companies shown in the Living tab. Members see active ones only.
+    match /living_partners/{partnerId} {
+      allow read: if isAdmin() ||
+        (request.auth != null && resource.data.isActive == true);
+      allow create, update: if isAdmin()
+        && request.resource.data.webUrl.matches('https://.*');
+      allow delete: if isAdmin();
+    }
+
+    // Vibe Check answers. Members can read them to compute a match.
+    match /vibe_profiles/{uid} {
+      function vibeKeys() {
+        return ['sleep', 'clean', 'guests', 'noise', 'kitchen', 'smoke',
+                'drink', 'bills', 'social', 'conflict'];
+      }
+      function validVibe() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['v', 'answers', 'dealbreakers', 'tags', 'updatedAt'])
+          && d.v == 1
+          && d.answers is map
+          && d.answers.keys().hasOnly(vibeKeys())
+          && d.answers.values().hasOnly([0, 1, 2, 3])
+          && d.dealbreakers is list
+          && d.dealbreakers.size() <= 2
+          && d.dealbreakers.hasOnly(vibeKeys())
+          && d.tags is list
+          && d.tags.size() <= 10;
+      }
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid && validVibe();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Feedback from Settings: members write, only admins read
+    match /feedback/{feedbackId} {
+      allow create: if isAuthenticated()
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.type in ['feedback', 'bug', 'feature']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 5000;
+      allow read, delete: if isAdmin();
+    }
+
+    // Shared homes in the Living tab. The id is the invite code, so only
+    // members may read a home, and nobody can list homes they are not in.
+    match /houses/{houseId} {
+      function me() { return request.auth.uid; }
+      function house() {
+        return get(/databases/$(database)/documents/houses/$(houseId)).data;
+      }
+      function isMember() {
+        return isAuthenticated() && me() in house().memberIds;
+      }
+      function validHouse() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'memberIds', 'names', 'rentAmount',
+            'rentDay', 'rentFrom', 'rentPaid', 'createdAt'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+          && d.memberIds.size() <= 12
+          && d.names is map && d.names.size() <= 60
+          && d.names[me()] is string && d.names[me()].size() <= 40
+          && (d.get('rentAmount', null) == null
+            || (d.rentAmount is int && d.rentAmount > 0 && d.rentAmount <= 10000000))
+          && (d.get('rentDay', null) == null
+            || (d.rentDay is int && d.rentDay >= 1 && d.rentDay <= 28));
+      }
+      function onlyMyName() {
+        return request.resource.data.names.diff(resource.data.names)
+          .affectedKeys().hasOnly([me()]);
+      }
+
+      allow read: if isAuthenticated() && me() in resource.data.memberIds;
+      allow create: if isAuthenticated() && validHouse()
+        && request.resource.data.memberIds == [me()]
+        && request.resource.data.names.keys().hasOnly([me()]);
+      // A member edits the home; the member list stays as it is
+      allow update: if isAuthenticated() && me() in resource.data.memberIds
+        && validHouse() && onlyMyName()
+        && request.resource.data.memberIds == resource.data.memberIds;
+      // Leaving
+      allow update: if isAuthenticated() && me() in resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+        && request.resource.data.memberIds == resource.data.memberIds.removeAll([me()]);
+      // Joining with the code
+      allow update: if isAuthenticated() && !(me() in resource.data.memberIds)
+        && validHouse() && onlyMyName()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'names'])
+        && request.resource.data.memberIds == resource.data.memberIds.concat([me()]);
+
+      match /expenses/{expenseId} {
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['what', 'amount', 'paidBy',
+            'split', 'settle', 'addedBy', 'at'])
+          && request.resource.data.addedBy == me()
+          && request.resource.data.what is string
+          && request.resource.data.what.size() <= 60
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.amount <= 10000000
+          // Someone who moved out can still be settled with
+          && request.resource.data.paidBy in house().names
+          && request.resource.data.split.size() > 0
+          && request.resource.data.split.toSet().size() == request.resource.data.split.size()
+          && request.resource.data.split.toSet().difference(house().names.keys().toSet()).size() == 0;
+        allow delete: if isMember()
+          && me() in [resource.data.addedBy, resource.data.paidBy];
+      }
+
+      match /chores/{choreId} {
+        allow read, delete: if isMember();
+        allow create, update: if isMember()
+          && request.resource.data.keys().hasOnly(['title', 'turn', 'doneAt', 'doneBy'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 40
+          && request.resource.data.turn is int
+          && request.resource.data.turn >= 0;
+      }
+    }
+
+    // App settings such as notifications
+    match /user_settings/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
     match /users/{userId} {
       // Authenticated users can read any user's profile (needed for chat, listings, etc.)
       allow read: if isAuthenticated();
@@ -120,7 +264,8 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         (!createsWithPrivilegedUserFields() || isAdmin());
       allow update: if isAdmin() ||
-        (isOwner(userId) && !touchesPrivilegedUserFields());
+        (isOwner(userId) && !touchesPrivilegedUserFields()
+          && !touchesVerificationFields());
       
       // Never allow client-side deletion
       allow delete: if false;
@@ -132,6 +277,13 @@ service cloud.firestore {
         allow write: if false;
       }
       
+      // Private data: ID documents and similar. Never readable by other users.
+      match /private/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isOwner(userId) ||
+          (isAdmin() && docId == 'verification');
+      }
+
       // Saved searches (private to the owner)
       match /saved_searches/{searchId} {
         allow read, delete: if isOwner(userId);

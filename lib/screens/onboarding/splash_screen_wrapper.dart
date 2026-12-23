@@ -1,10 +1,19 @@
-import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:buddy/screens/onboarding/splash_screen.dart';
-import 'package:buddy/screens/home/home_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:buddy/screens/auth/phone_verification.dart';
+import 'package:flutter/material.dart';
+import 'package:buddy/screens/home/home_page.dart';
+import 'package:buddy/screens/onboarding/flow/name_screen.dart';
+import 'package:buddy/screens/onboarding/flow/post_signup.dart';
+import 'package:buddy/screens/onboarding/splash_screen.dart';
+import 'package:buddy/services/account_service.dart';
+import 'package:buddy/services/age_service.dart';
+import 'package:buddy/widgets/list_room_form.dart';
+import 'package:buddy/services/onboarding_store.dart';
+import 'package:buddy/widgets/livora/lv_button.dart';
+import 'package:buddy/widgets/livora/lv_empty_state.dart';
 
+enum _Stage { checking, failed, name, afterSignup, home }
+
+/// Routes a signed-in user: name entry, the post sign-up step, or home.
 class SplashScreenWrapper extends StatefulWidget {
   const SplashScreenWrapper({super.key});
 
@@ -13,171 +22,75 @@ class SplashScreenWrapper extends StatefulWidget {
 }
 
 class _SplashScreenWrapperState extends State<SplashScreenWrapper> {
-  bool _bannersLoaded = false;
-  bool _showSplash = true;
-  List<Map<String, dynamic>> _banners = [];
-  bool _userDocChecked = false;
-  bool _userDocExists = false;
+  _Stage _stage = _Stage.checking;
+  String? _goal;
 
   @override
   void initState() {
     super.initState();
-    _loadBanners();
-    _checkUserDoc();
+    _check();
+  }
 
-    // Add a safety timeout to prevent getting stuck
-    Future.delayed(const Duration(seconds: 15), () {
-      if (mounted && _showSplash) {
-        debugPrint('Splash screen timeout - forcing navigation to home');
-        setState(() {
-          _showSplash = false;
-          _bannersLoaded = true;
+  Future<void> _check() async {
+    setState(() => _stage = _Stage.checking);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return; // AuthStateHandler takes over
+    try {
+      final exists = await AccountService.hasProfile(user.uid);
+      AgeService.applyForCurrentUser();
+      if (!mounted) return;
+      if (exists) {
+        // Signing out later must not replay onboarding
+        await OnboardingStore.markSeen();
+        AccountService.applyDraft().catchError((Object e) {
+          debugPrint('Could not save preferences: $e');
         });
       }
+      if (mounted) {
+        setState(() => _stage = exists ? _Stage.home : _Stage.name);
+      }
+    } catch (e) {
+      debugPrint('Could not load profile: $e');
+      if (mounted) setState(() => _stage = _Stage.failed);
+    }
+  }
+
+  Future<void> _named() async {
+    final draft = await OnboardingStore.loadDraft();
+    await OnboardingStore.markSeen();
+    await OnboardingStore.clearDraft(); // createUserDoc has saved it
+    if (!mounted) return;
+    final goal = draft?.goal;
+    if (goal == 'list_room') return _home(const ListRoomForm());
+    if (goal == null) return _home(null);
+    setState(() {
+      _goal = goal;
+      _stage = _Stage.afterSignup;
     });
   }
 
-  Future<void> _loadBanners() async {
-    try {
-      // Add a timeout to prevent getting stuck
-      final bannersSnap = await FirebaseFirestore.instance
-          .collection('promo_banners')
-          .get()
-          .timeout(const Duration(seconds: 10));
-
-      if (mounted) {
-        setState(() {
-          if (bannersSnap.docs.isNotEmpty) {
-            _banners = bannersSnap.docs.map((d) => d.data()).toList();
-          } else {
-            // If no banners in Firestore, use default banners
-            _banners = [
-              {
-                'title': 'Find Your Perfect Room',
-                'subtitle': 'Discover amazing rooms near your campus',
-                'icon': 'home_work',
-                'image': '',
-                'color': '#FF6B6B',
-              },
-              {
-                'title': 'Connect with Flatmates',
-                'subtitle': 'Find compatible roommates for your journey',
-                'icon': 'group',
-                'image': '',
-                'color': '#4ECDC4',
-              },
-              {
-                'title': 'Premium Hostels & PG',
-                'subtitle': 'Safe and comfortable accommodations',
-                'icon': 'hotel',
-                'image': '',
-                'color': '#45B7D1',
-              },
-              {
-                'title': 'Student Services',
-                'subtitle': 'Everything you need for campus life',
-                'icon': 'school',
-                'image': '',
-                'color': '#96CEB4',
-              },
-            ];
-          }
-          _bannersLoaded = true;
-        });
-
-        // Wait a bit for the splash animation to complete
-        await Future.delayed(const Duration(milliseconds: 500));
-
-        if (mounted) {
-          setState(() {
-            _showSplash = false;
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('Error loading banners: $e');
-      // If there's an error, still proceed with default banners
-      if (mounted) {
-        setState(() {
-          _banners = [
-            {
-              'title': 'Find Your Perfect Room',
-              'subtitle': 'Discover amazing rooms near your campus',
-              'icon': 'home_work',
-              'image': '',
-              'color': '#FF6B6B',
-            },
-            {
-              'title': 'Connect with Flatmates',
-              'subtitle': 'Find compatible roommates for your journey',
-              'icon': 'group',
-              'image': '',
-              'color': '#4ECDC4',
-            },
-            {
-              'title': 'Premium Hostels & PG',
-              'subtitle': 'Safe and comfortable accommodations',
-              'icon': 'hotel',
-              'image': '',
-              'color': '#45B7D1',
-            },
-            {
-              'title': 'Student Services',
-              'subtitle': 'Everything you need for campus life',
-              'icon': 'school',
-              'image': '',
-              'color': '#96CEB4',
-            },
-          ];
-          _bannersLoaded = true;
-        });
-
-        await Future.delayed(const Duration(milliseconds: 500));
-
-        if (mounted) {
-          setState(() {
-            _showSplash = false;
-          });
-        }
-      }
-    }
-  }
-
-  Future<void> _checkUserDoc() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      final doc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-      setState(() {
-        _userDocChecked = true;
-        _userDocExists = doc.exists;
-      });
-    } else {
-      setState(() {
-        _userDocChecked = true;
-        _userDocExists = false;
-      });
-    }
+  void _home(Widget? next) {
+    final navigator = Navigator.of(context);
+    setState(() => _stage = _Stage.home);
+    if (next == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navigator.push(MaterialPageRoute(builder: (_) => next));
+    });
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_showSplash || !_userDocChecked) {
-      return const SplashScreen();
-    } else {
-      if (FirebaseAuth.instance.currentUser == null) {
-        // Not authenticated, let AuthStateHandler handle onboarding/login
-        return const SplashScreen();
-      } else if (!_userDocExists) {
-        // Authenticated but Firestore user doc missing, force to phone verification (name input)
-        return PhoneVerificationPage();
-      } else {
-        // Authenticated and Firestore user doc exists
-        return const HomeScreen();
-      }
-    }
-  }
+  Widget build(BuildContext context) => switch (_stage) {
+    _Stage.checking => const SplashScreen(),
+    _Stage.failed => Scaffold(
+      body: LvEmptyState(
+        emoji: '📡',
+        title: "Can't reach Livora",
+        message: 'Check your connection and try again.',
+        action: LvButton(label: 'Retry', onPressed: _check),
+      ),
+    ),
+    _Stage.name => NameScreen(onDone: _named),
+    _Stage.afterSignup => PostSignup(goal: _goal, onDone: _home),
+    _Stage.home => const HomeScreen(),
+  };
 }

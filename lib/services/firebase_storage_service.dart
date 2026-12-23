@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
@@ -7,6 +8,22 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 class FirebaseStorageService {
+  /// Storage rules use the owner to decide who may delete the file.
+  static SettableMetadata _metadata(String fileName) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final type = switch (fileName.split('.').last.toLowerCase()) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'heic' => 'image/heic',
+      _ => 'image/jpeg',
+    };
+    return SettableMetadata(
+      contentType: type,
+      customMetadata: {if (uid != null) 'owner': uid},
+    );
+  }
+
   static Future<String> uploadImage(
     dynamic imagePath, {
     String folder = 'buddy_images',
@@ -76,7 +93,7 @@ class FirebaseStorageService {
       final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
 
       debugPrint('Uploading to Firebase Storage: $folder/$fileName');
-      final uploadTask = ref.putData(bytes);
+      final uploadTask = ref.putData(bytes, _metadata(fileName));
       final snapshot = await uploadTask.whenComplete(() {});
       final downloadUrl = await snapshot.ref.getDownloadURL();
 
@@ -100,7 +117,7 @@ class FirebaseStorageService {
       final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
 
       debugPrint('Uploading to Firebase Storage: $folder/$fileName');
-      final uploadTask = ref.putFile(file);
+      final uploadTask = ref.putFile(file, _metadata(fileName));
       final snapshot = await uploadTask.whenComplete(() {});
       final downloadUrl = await snapshot.ref.getDownloadURL();
 

@@ -5,13 +5,11 @@ import 'package:buddy/widgets/notification_permission_dialog.dart';
 /// Wrapper widget that handles notification permission requests
 class NotificationPermissionHandler extends StatefulWidget {
   final Widget child;
-  final bool showOnFirstLaunch;
   final Duration checkInterval;
 
   const NotificationPermissionHandler({
     super.key,
     required this.child,
-    this.showOnFirstLaunch = true,
     this.checkInterval = const Duration(hours: 6),
   });
 
@@ -40,32 +38,15 @@ class _NotificationPermissionHandlerState
   }
 
   Future<void> _initializeNotifications() async {
-    try {
-      // Check if this is the first launch
-      if (widget.showOnFirstLaunch &&
-          _notificationService.isFirstLaunch() &&
-          !_notificationService.hasAskedForNotificationPermission()) {
-        // Show permission dialog after a small delay to ensure UI is ready
-        await Future.delayed(const Duration(milliseconds: 500));
-
-        if (mounted) {
-          await _showNotificationPermissionDialog(isFirstLaunch: true);
-        }
-
-        // Mark first launch as completed
-        await _notificationService.markFirstLaunchCompleted();
-      } else {
-        // Not first launch, but check if notifications are disabled
-        // and remind user periodically
-        await _checkNotificationStatusPeriodically();
-      }
-    } catch (e) {
-      debugPrint('Error initializing notification permissions: $e');
-    }
+    // Permission is requested later, see maybeAskForNotifications
+    await _checkNotificationStatusPeriodically();
   }
 
   Future<void> _checkNotificationStatusPeriodically() async {
     try {
+      // No reminders before the user has been asked at all
+      if (!_notificationService.hasAskedForNotificationPermission()) return;
+
       final lastCheck = _notificationService.getLastNotificationCheckTime();
       final now = DateTime.now();
 
@@ -89,29 +70,6 @@ class _NotificationPermissionHandlerState
     } catch (e) {
       debugPrint('Error checking notification status: $e');
     }
-  }
-
-  Future<void> _showNotificationPermissionDialog({
-    bool isFirstLaunch = false,
-  }) async {
-    if (!mounted) return;
-
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (context) => NotificationPermissionDialog(
-            isFirstLaunch: isFirstLaunch,
-            onPermissionGranted: () {
-              debugPrint('User granted notification permission');
-            },
-            onPermissionDenied: () {
-              debugPrint('User denied notification permission');
-            },
-          ),
-    );
-
-    await _notificationService.markNotificationPermissionAsked();
   }
 
   Future<void> _showNotificationDisabledReminder() async {

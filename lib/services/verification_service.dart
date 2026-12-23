@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 class VerificationStatus {
   final bool emailVerified;
@@ -7,14 +9,26 @@ class VerificationStatus {
   final bool idVerified;
   final String idStatus; // 'none', 'pending', 'verified', 'rejected'
 
+  /// True once an admin has looked at the ID document.
+  final bool idReviewed;
+
   const VerificationStatus({
     this.emailVerified = false,
     this.phoneVerified = false,
     this.idVerified = false,
     this.idStatus = 'none',
+    this.idReviewed = false,
   });
 
   bool get isVerified => emailVerified || phoneVerified || idVerified;
+
+  /// What the badge is actually based on.
+  String get badgeBasis {
+    if (idVerified) return idReviewed ? 'ID reviewed' : 'ID uploaded';
+    if (emailVerified) return 'Email verified';
+    if (phoneVerified) return 'Phone added';
+    return 'Not verified';
+  }
 }
 
 class VerificationService {
@@ -52,28 +66,124 @@ class VerificationService {
             (data['phone'] != null && data['phone'].toString().isNotEmpty),
         idVerified: data['idVerified'] == true,
         idStatus: data['idStatus'] ?? 'none',
+        idReviewed: data['idReviewedAt'] != null,
       );
     });
   }
 
-  Future<void> markEmailVerified() async {
+  /// Records email verification only if Firebase Auth confirms it.
+  /// Returns false when the link has not been opened yet.
+  Future<bool> markEmailVerified() async {
+    await _auth.currentUser?.reload();
     final user = _auth.currentUser;
-    if (user == null) return;
+    if (user == null || !user.emailVerified) return false;
+    await user.getIdToken(true); // Rules check the token's email_verified
     await _firestore.collection('users').doc(user.uid).set({
       'emailVerified': true,
       'verifiedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    return true;
   }
 
+  /// Emails a 6-digit code. [email] is only used when the account has none.
+  /// Returns true when the email turned out to be verified already.
+  Future<bool> requestEmailCode(String email) async {
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('requestEmailOtp')
+        .call<Map<Object?, Object?>>({'email': email});
+    if (result.data['verified'] != true) return false;
+    await _refreshUser();
+    return true;
+  }
+
+  Future<void> verifyEmailCode(String code) async {
+    await FirebaseFunctions.instance.httpsCallable('verifyEmailOtp').call<void>(
+      {'code': code},
+    );
+    await _refreshUser();
+  }
+
+  Future<void> _refreshUser() async {
+    try {
+      await _auth.currentUser?.reload();
+      await _auth.currentUser?.getIdToken(true);
+    } catch (e) {
+      debugPrint('Could not refresh the account: $e');
+    }
+  }
+
+  /// Free backup for the code: a link sent by Firebase.
+  Future<void> sendEmailLink(String email) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    if (user.email?.isNotEmpty == true) {
+      await user.sendEmailVerification();
+    } else {
+      await user.verifyBeforeUpdateEmail(email);
+    }
+  }
+
+  /// Queues an ID document for admin review. The document link is kept in a
+  /// private subcollection because other users can read the user document.
   Future<void> submitIdVerification(String idType, String documentUrl) async {
     final user = _auth.currentUser;
     if (user == null) return;
-    await _firestore.collection('users').doc(user.uid).set({
-      'idStatus': 'verified', // Set to verified directly for user flow testing
-      'idVerified': true,
-      'idType': idType,
-      'idDocumentUrl': documentUrl,
-      'verifiedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final batch =
+        _firestore.batch()
+          ..set(userRef.collection('private').doc('verification'), {
+            'idType': idType,
+            'documentUrl': documentUrl,
+            'submittedAt': FieldValue.serverTimestamp(),
+          })
+          ..set(userRef, {'idStatus': 'pending'}, SetOptions(merge: true));
+    await batch.commit();
+  }
+
+  /// Admin only: users waiting for an ID review.
+  Stream<QuerySnapshot<Map<String, dynamic>>> pendingIdReviews() =>
+      _firestore
+          .collection('users')
+          .where('idStatus', isEqualTo: 'pending')
+          .limit(50)
+          .snapshots();
+
+  /// Only the user and admins can read this.
+  Future<Map<String, dynamic>?> idSubmission([String? uid]) async {
+    final id = uid ?? _auth.currentUser?.uid;
+    if (id == null) return null;
+    return (await _firestore
+            .collection('users')
+            .doc(id)
+            .collection('private')
+            .doc('verification')
+            .get())
+        .data();
+  }
+
+  /// Admin only.
+  /// The reason for a rejection stays private to the user. `method` leaves room
+  /// for DigiLocker later.
+  Future<void> reviewId(String uid, {String? rejectReason}) {
+    final user = _firestore.collection('users').doc(uid);
+    final batch =
+        _firestore.batch()
+          ..update(
+            user,
+            rejectReason == null
+                ? {
+                  'idStatus': 'verified',
+                  'idVerified': true,
+                  'idReviewedAt': FieldValue.serverTimestamp(),
+                }
+                : {'idStatus': 'rejected', 'idVerified': false},
+          )
+          ..set(user.collection('private').doc('verification'), {
+            'method': 'manual',
+            'rejectReason': rejectReason,
+            'reviewedAt': FieldValue.serverTimestamp(),
+            'reviewedBy': _auth.currentUser?.uid,
+          }, SetOptions(merge: true));
+    return batch.commit();
   }
 }

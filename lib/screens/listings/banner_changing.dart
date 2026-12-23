@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/models/brand_banner.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
@@ -634,7 +635,11 @@ class BannerFormPage extends StatefulWidget {
 class _BannerFormPageState extends State<BannerFormPage> {
   final _titleController = TextEditingController();
   final _subtitleController = TextEditingController();
-  String _selectedIcon = 'home_work';
+  final _sponsorController = TextEditingController();
+  final _linkController = TextEditingController();
+  String _placement = 'home';
+  bool _active = true;
+  DateTime? _endsAt;
   String _imageUrl = '';
   File? _newImageFile;
   bool _isUploading = false;
@@ -646,7 +651,12 @@ class _BannerFormPageState extends State<BannerFormPage> {
     if (widget.banner != null) {
       _titleController.text = widget.banner!['title'] ?? '';
       _subtitleController.text = widget.banner!['subtitle'] ?? '';
-      _selectedIcon = widget.banner!['icon'] ?? 'home_work';
+      final banner = BrandBanner.fromMap('', widget.banner!);
+      _sponsorController.text = banner.sponsor;
+      _linkController.text = '${widget.banner!['link'] ?? ''}';
+      _placement = banner.placement;
+      _active = banner.active;
+      _endsAt = banner.endsAt;
       _imageUrl = widget.banner!['image'] ?? '';
     }
   }
@@ -655,6 +665,8 @@ class _BannerFormPageState extends State<BannerFormPage> {
   void dispose() {
     _titleController.dispose();
     _subtitleController.dispose();
+    _sponsorController.dispose();
+    _linkController.dispose();
     super.dispose();
   }
 
@@ -697,6 +709,19 @@ class _BannerFormPageState extends State<BannerFormPage> {
       return;
     }
 
+    final link = _linkController.text.trim();
+    if (link.isNotEmpty && bannerLink(link) == null) {
+      _showErrorSnackBar('The link must start with https://');
+      return;
+    }
+    final placing = {
+      'sponsor': _sponsorController.text.trim(),
+      'link': link,
+      'placement': _placement,
+      'active': _active,
+      'endsAt': _endsAt == null ? null : Timestamp.fromDate(_endsAt!),
+    };
+
     setState(() => _isSaving = true);
 
     try {
@@ -708,7 +733,7 @@ class _BannerFormPageState extends State<BannerFormPage> {
             .update({
               'title': _titleController.text.trim(),
               'subtitle': _subtitleController.text.trim(),
-              'icon': _selectedIcon,
+              ...placing,
               'image': _imageUrl,
               'updated_at': FieldValue.serverTimestamp(),
             });
@@ -717,7 +742,7 @@ class _BannerFormPageState extends State<BannerFormPage> {
         await FirebaseFirestore.instance.collection('promo_banners').add({
           'title': _titleController.text.trim(),
           'subtitle': _subtitleController.text.trim(),
-          'icon': _selectedIcon,
+          ...placing,
           'image': _imageUrl,
           'created_at': FieldValue.serverTimestamp(),
           'updated_at': FieldValue.serverTimestamp(),
@@ -820,11 +845,83 @@ class _BannerFormPageState extends State<BannerFormPage> {
 
             const SizedBox(height: 24),
 
-            // Icon Selection
             _buildFormSection(
-              title: 'Select Icon',
-              child: _buildIconSelector(isDark),
+              title: 'Brand and placement',
               isDark: isDark,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _sponsorController,
+                    decoration: const InputDecoration(
+                      labelText: 'Brand name (leave empty for our own banner)',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _linkController,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Link to open',
+                      hintText: 'https://',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'home', label: Text('Home')),
+                      ButtonSegment(value: 'living', label: Text('Living')),
+                    ],
+                    selected: {_placement},
+                    onSelectionChanged:
+                        (v) => setState(() => _placement = v.first),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show this banner'),
+                    value: _active,
+                    onChanged: (v) => setState(() => _active = v),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      _endsAt == null
+                          ? 'No end date'
+                          : 'Last day: ${MaterialLocalizations.of(context).formatMediumDate(_endsAt!)}',
+                    ),
+                    trailing:
+                        _endsAt == null
+                            ? const Icon(Icons.event_outlined)
+                            : IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: 'Remove end date',
+                              onPressed: () => setState(() => _endsAt = null),
+                            ),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final day = await showDatePicker(
+                        context: context,
+                        firstDate: now,
+                        lastDate: DateTime(now.year + 2),
+                      );
+                      if (day == null || !mounted) return;
+                      setState(
+                        // The banner stays up through the chosen day
+                        () =>
+                            _endsAt = DateTime(
+                              day.year,
+                              day.month,
+                              day.day,
+                              23,
+                              59,
+                              59,
+                            ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 24),
@@ -916,64 +1013,6 @@ class _BannerFormPageState extends State<BannerFormPage> {
       filled: true,
       fillColor: isDark ? Colors.grey[850] : Colors.grey.shade50,
       contentPadding: const EdgeInsets.all(16),
-    );
-  }
-
-  Widget _buildIconSelector(bool isDark) {
-    final icons = [
-      {'name': 'home_work', 'icon': Icons.home_work},
-      {'name': 'support_agent', 'icon': Icons.support_agent},
-      {'name': 'people', 'icon': Icons.people},
-      {'name': 'bed', 'icon': Icons.bed},
-      {'name': 'room_service', 'icon': Icons.room_service},
-      {'name': 'group', 'icon': Icons.group},
-      {'name': 'hotel', 'icon': Icons.hotel},
-    ];
-
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children:
-          icons.map((iconData) {
-            final isSelected = _selectedIcon == iconData['name'];
-            return GestureDetector(
-              onTap:
-                  () => setState(
-                    () => _selectedIcon = iconData['name'] as String,
-                  ),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color:
-                      isSelected
-                          ? (isDark
-                              ? Colors.blue.shade700
-                              : Colors.blue.shade600)
-                          : (isDark ? Colors.grey[850] : Colors.grey.shade50),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color:
-                        isSelected
-                            ? (isDark
-                                ? Colors.blue.shade500
-                                : Colors.blue.shade600)
-                            : (isDark
-                                ? Colors.grey.shade600
-                                : Colors.grey.shade300),
-                    width: 2,
-                  ),
-                ),
-                child: Icon(
-                  iconData['icon'] as IconData,
-                  color:
-                      isSelected
-                          ? Colors.white
-                          : (isDark ? Colors.white54 : Colors.grey.shade600),
-                  size: 28,
-                ),
-              ),
-            );
-          }).toList(),
     );
   }
 

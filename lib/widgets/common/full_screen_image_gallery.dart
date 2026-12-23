@@ -108,7 +108,7 @@ class _FullScreenImageGalleryState extends State<FullScreenImageGallery> {
             child: AppBar(
               backgroundColor: Colors.transparent,
               elevation: 0,
-              leading: IconButton(
+              leading: IconButton(tooltip: 'Close', 
                 icon: const Icon(Icons.close, color: Colors.white),
                 onPressed: () => Navigator.pop(context),
               ),
@@ -129,7 +129,7 @@ class _FullScreenImageGalleryState extends State<FullScreenImageGallery> {
               top: 0,
               bottom: 0,
               child: Center(
-                child: IconButton(
+                child: IconButton(tooltip: 'Previous photo', 
                   icon: const Icon(
                     Icons.chevron_left,
                     color: Colors.white,
@@ -152,7 +152,7 @@ class _FullScreenImageGalleryState extends State<FullScreenImageGallery> {
               top: 0,
               bottom: 0,
               child: Center(
-                child: IconButton(
+                child: IconButton(tooltip: 'Next photo', 
                   icon: const Icon(
                     Icons.chevron_right,
                     color: Colors.white,

@@ -168,6 +168,15 @@ exports.verifyPaymentSignature = paymentService.verifyPaymentSignature;
 exports.handleRazorpayWebhook = paymentService.handleRazorpayWebhook;
 exports.handleRazorpayWebhookV2 = paymentService.handleRazorpayWebhookV2;
 
+// Account deletion
+exports.deleteAccount = require("./delete_account").deleteAccount;
+
+// Email verification codes. Uncomment after setting the BREVO_API_KEY secret:
+// while it is missing, loading this file blocks every functions deploy.
+// const emailOtp = require("./email_otp");
+// exports.requestEmailOtp = emailOtp.requestEmailOtp;
+// exports.verifyEmailOtp = emailOtp.verifyEmailOtp;
+
 // Listing expiry (manual callable)
 const listingExpiry = require("./listing_expiry");
 exports.expireListingsManual = listingExpiry.expireListingsManual;

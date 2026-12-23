@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:buddy/screens/details/flatmate_details.dart';
 import 'package:buddy/widgets/action_sheet.dart';
-import 'package:buddy/widgets/list_hostel_form.dart';
-import 'package:buddy/widgets/list_room_form.dart';
-import 'package:buddy/widgets/list_service_form.dart';
-import 'package:buddy/widgets/room_request_form.dart';
+import 'package:buddy/models/listing_view.dart';
+import 'package:buddy/widgets/listing/listing_detail_page.dart';
 import 'package:buddy/services/optimized_data_service.dart';
 import 'package:buddy/services/optimized_image_service.dart';
 import 'package:buddy/services/performance_monitor_service.dart';
@@ -182,7 +181,8 @@ class _MyListingsPageState extends State<MyListingsPage>
         data['listingType'] = 'Flatmate';
         data['title'] = data['title'] ?? data['name'] ?? 'Flatmate Listing';
         data['location'] = data['location'] ?? '';
-        data['imageUrl'] = data['profilePhotoUrl'] ?? '';
+        data['imageUrl'] =
+            data['profilePhotoUrl'] ?? data['profilePhoto'] ?? '';
         all.add(data);
       }
 
@@ -250,7 +250,7 @@ class _MyListingsPageState extends State<MyListingsPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1A1A1A),
+      backgroundColor: context.tokens.bg,
       body: FadeTransition(
         opacity: _fadeAnimation,
         child: Column(
@@ -262,23 +262,24 @@ class _MyListingsPageState extends State<MyListingsPage>
                 children: [
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.grey[800],
+                      color: context.tokens.surface,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: IconButton(
-                      icon: const Icon(
+                      tooltip: 'Close',
+                      icon: Icon(
                         Icons.close,
-                        color: Colors.white,
+                        color: context.tokens.textPrimary,
                         size: 20,
                       ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ),
                   const SizedBox(width: 16),
-                  const Text(
+                  Text(
                     'My Listings',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: context.tokens.textPrimary,
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
                     ),
@@ -286,8 +287,8 @@ class _MyListingsPageState extends State<MyListingsPage>
                   const Spacer(),
                   Text(
                     '${_filteredListings.length} items',
-                    style: const TextStyle(
-                      color: Color(0xFF4285F4),
+                    style: TextStyle(
+                      color: context.tokens.primaryText,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
@@ -304,16 +305,16 @@ class _MyListingsPageState extends State<MyListingsPage>
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.filter_list_rounded,
-                          color: Color(0xFF4285F4),
+                          color: context.tokens.primaryText,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
-                        const Text(
+                        Text(
                           'Filter Categories',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: context.tokens.textPrimary,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -344,14 +345,14 @@ class _MyListingsPageState extends State<MyListingsPage>
                                     decoration: BoxDecoration(
                                       color:
                                           isSelected
-                                              ? const Color(0xFF4285F4)
-                                              : const Color(0xFF2A2A2A),
+                                              ? context.tokens.primaryFill
+                                              : context.tokens.surface,
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
                                         color:
                                             isSelected
-                                                ? const Color(0xFF4285F4)
-                                                : Colors.grey[700]!,
+                                                ? context.tokens.primaryFill
+                                                : context.tokens.border,
                                         width: 1,
                                       ),
                                     ),
@@ -361,7 +362,7 @@ class _MyListingsPageState extends State<MyListingsPage>
                                         color:
                                             isSelected
                                                 ? Colors.white
-                                                : Colors.grey[300],
+                                                : context.tokens.textSecondary,
                                         fontWeight: FontWeight.w600,
                                         fontSize: 14,
                                       ),
@@ -380,20 +381,20 @@ class _MyListingsPageState extends State<MyListingsPage>
             Expanded(
               child:
                   _isLoading
-                      ? const Center(
+                      ? Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             CircularProgressIndicator(
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                Color(0xFF4285F4),
+                                context.tokens.primaryText,
                               ),
                             ),
                             SizedBox(height: 16),
                             Text(
                               'Loading your listings...',
                               style: TextStyle(
-                                color: Colors.grey,
+                                color: context.tokens.textSecondary,
                                 fontSize: 16,
                               ),
                             ),
@@ -408,22 +409,22 @@ class _MyListingsPageState extends State<MyListingsPage>
                             Container(
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF2A2A2A),
+                                color: context.tokens.surface,
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.home_outlined,
                                 size: 64,
-                                color: Colors.grey,
+                                color: context.tokens.textSecondary,
                               ),
                             ),
                             const SizedBox(height: 24),
-                            const Text(
+                            Text(
                               'No listings found',
                               style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: context.tokens.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -431,9 +432,9 @@ class _MyListingsPageState extends State<MyListingsPage>
                               _selectedFilter == 'All'
                                   ? 'Start creating your first listing'
                                   : 'No ${_selectedFilter.toLowerCase()} listings found',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 16,
-                                color: Colors.grey,
+                                color: context.tokens.textSecondary,
                               ),
                             ),
                           ],
@@ -460,7 +461,7 @@ class _MyListingsPageState extends State<MyListingsPage>
                       _showActionSheet(context);
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4285F4),
+                      backgroundColor: context.tokens.primaryFill,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -507,9 +508,9 @@ class _MyListingsPageState extends State<MyListingsPage>
             child: Container(
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: const Color(0xFF2A2A2A),
+                color: context.tokens.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey[800]!, width: 1),
+                border: Border.all(color: context.tokens.border, width: 1),
               ),
               child: InkWell(
                 onTap: () {
@@ -672,6 +673,7 @@ class _MyListingsPageState extends State<MyListingsPage>
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: IconButton(
+                                  tooltip: 'More options',
                                   icon: const Icon(
                                     Icons.more_vert_rounded,
                                     size: 18,
@@ -695,10 +697,10 @@ class _MyListingsPageState extends State<MyListingsPage>
                         children: [
                           Text(
                             listing['title'] ?? 'No Title',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                              color: context.tokens.textPrimary,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -707,17 +709,17 @@ class _MyListingsPageState extends State<MyListingsPage>
                             const SizedBox(height: 8),
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.location_on_rounded,
                                   size: 14,
-                                  color: Colors.grey,
+                                  color: context.tokens.textSecondary,
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
                                     listing['location'],
-                                    style: const TextStyle(
-                                      color: Colors.grey,
+                                    style: TextStyle(
+                                      color: context.tokens.textSecondary,
                                       fontSize: 13,
                                     ),
                                     maxLines: 1,
@@ -739,8 +741,12 @@ class _MyListingsPageState extends State<MyListingsPage>
                                 decoration: BoxDecoration(
                                   color:
                                       (listing['visibility'] == false)
-                                          ? Colors.red.withOpacity(0.2)
-                                          : Colors.green.withOpacity(0.2),
+                                          ? context.tokens.danger.withOpacity(
+                                            0.2,
+                                          )
+                                          : context.tokens.success.withOpacity(
+                                            0.2,
+                                          ),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -750,8 +756,8 @@ class _MyListingsPageState extends State<MyListingsPage>
                                   style: TextStyle(
                                     color:
                                         (listing['visibility'] == false)
-                                            ? Colors.red
-                                            : Colors.green,
+                                            ? context.tokens.danger
+                                            : context.tokens.success,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 11,
                                   ),
@@ -781,8 +787,8 @@ class _MyListingsPageState extends State<MyListingsPage>
             listing['visibility'] == false || listing['visibility'] == null;
 
         return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF2A2A2A),
+          decoration: BoxDecoration(
+            color: context.tokens.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: const EdgeInsets.all(20),
@@ -793,7 +799,7 @@ class _MyListingsPageState extends State<MyListingsPage>
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey[700],
+                  color: context.tokens.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -801,18 +807,25 @@ class _MyListingsPageState extends State<MyListingsPage>
               _buildOptionTile(
                 icon: Icons.share_rounded,
                 title: 'Share',
-                iconColor: Colors.white,
-                textColor: Colors.white,
+                iconColor: context.tokens.textPrimary,
+                textColor: context.tokens.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
-                  // Share functionality
+                  shareListing(
+                    ListingView.of(switch (listing['listingType']) {
+                      'Hostel/PG' => 'hostel',
+                      'Service' => 'service',
+                      'Flatmate' => 'flatmate',
+                      _ => 'room',
+                    }, listing),
+                  );
                 },
               ),
               _buildOptionTile(
                 icon: Icons.refresh_rounded,
                 title: 'Relist',
-                iconColor: BuddyTheme.primaryColor,
-                textColor: Colors.white,
+                iconColor: context.tokens.primaryText,
+                textColor: context.tokens.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
                   _showRelistConfirmation(listing);
@@ -821,8 +834,8 @@ class _MyListingsPageState extends State<MyListingsPage>
               _buildOptionTile(
                 icon: Icons.delete_rounded,
                 title: 'Delete',
-                iconColor: Colors.red,
-                textColor: Colors.red,
+                iconColor: context.tokens.danger,
+                textColor: context.tokens.danger,
                 onTap: () {
                   Navigator.pop(context);
                   _showDeleteConfirmation(listing);
@@ -846,11 +859,11 @@ class _MyListingsPageState extends State<MyListingsPage>
     Color? textColor,
   }) {
     return ListTile(
-      leading: Icon(icon, color: iconColor ?? Colors.white),
+      leading: Icon(icon, color: iconColor ?? context.tokens.textPrimary),
       title: Text(
         title,
         style: TextStyle(
-          color: textColor ?? Colors.white,
+          color: textColor ?? context.tokens.textPrimary,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -864,32 +877,38 @@ class _MyListingsPageState extends State<MyListingsPage>
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF2A2A2A),
+          backgroundColor: context.tokens.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          title: const Text(
+          title: Text(
             'Delete Listing',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: context.tokens.textPrimary,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          content: const Text(
+          content: Text(
             'Are you sure you want to delete this listing? This action cannot be undone.',
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: context.tokens.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: context.tokens.textSecondary),
+              ),
             ),
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
                 _deleteListing(listing);
               },
-              child: const Text(
+              child: Text(
                 'Delete',
                 style: TextStyle(
-                  color: Colors.red,
+                  color: context.tokens.danger,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -906,34 +925,40 @@ class _MyListingsPageState extends State<MyListingsPage>
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF2A2A2A),
+          backgroundColor: context.tokens.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          title: const Text(
+          title: Text(
             'Relist Listing',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: context.tokens.textPrimary,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           content: Text(
             isCurrentlyInactive
                 ? 'Are you sure you want to relist "${listing['title'] ?? 'this listing'}"? It will become active and visible in searches.'
                 : 'Are you sure you want to relist "${listing['title'] ?? 'this listing'}"? It will refresh your listing date and extend its visibility.',
-            style: const TextStyle(color: Colors.grey),
+            style: TextStyle(color: context.tokens.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: context.tokens.textSecondary),
+              ),
             ),
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
                 _relistListing(listing);
               },
-              child: const Text(
+              child: Text(
                 'Relist',
                 style: TextStyle(
-                  color: BuddyTheme.primaryColor,
+                  color: context.tokens.primaryText,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -944,46 +969,7 @@ class _MyListingsPageState extends State<MyListingsPage>
     );
   }
 
-  void _showActionSheet(BuildContext context) async {
-    final result = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const ActionBottomSheet(),
-    );
-
-    if (result != null && mounted) {
-      // Handle the selected option from action sheet
-      switch (result) {
-        case 0: // Hostel/PG
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ListHostelForm()),
-          );
-          break;
-        case 1: // Room
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ListRoomForm()),
-          );
-          break;
-        case 2: // Service
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ListServiceForm()),
-          );
-          break;
-        case 3: // Flatmate / Room Request
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const RoomRequestForm()),
-          );
-          break;
-        default:
-          break;
-      }
-    }
-  }
+  void _showActionSheet(BuildContext context) => showPostSheet(context);
 
   Future<void> _deleteListing(Map<String, dynamic> listing) async {
     try {

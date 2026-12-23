@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/services/verification_service.dart';
+import 'package:buddy/widgets/email_code_sheet.dart';
 import 'package:buddy/services/firebase_storage_service.dart';
 
 class VerificationSheet extends StatefulWidget {
@@ -24,17 +27,41 @@ class _VerificationSheetState extends State<VerificationSheet> {
     'Driver License',
   ];
 
-  Future<void> _uploadDocument() async {
+  String? _rejectReason;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      // Google accounts and opened links are verified already
+      await _verificationService.markEmailVerified();
+    } catch (e) {
+      debugPrint('Could not check email: $e');
+    }
+    try {
+      final reason =
+          (await _verificationService.idSubmission())?['rejectReason'];
+      if (mounted && reason is String) setState(() => _rejectReason = reason);
+    } catch (e) {
+      debugPrint('Could not load ID review: $e');
+    }
+  }
+
+  Future<void> _uploadDocument(ImageSource source) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 70,
-    );
+    final picked = await picker.pickImage(source: source, imageQuality: 70);
     if (picked == null) return;
 
     setState(() => _isUploading = true);
     try {
-      final downloadUrl = await FirebaseStorageService.uploadImage(picked.path);
+      final downloadUrl = await FirebaseStorageService.uploadImage(
+        kIsWeb ? picked : picked.path,
+        folder: 'id_documents/${FirebaseAuth.instance.currentUser!.uid}',
+      );
       await _verificationService.submitIdVerification(
         _selectedIdType,
         downloadUrl,
@@ -42,9 +69,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Verification submitted successfully! Badge activated.',
-            ),
+            content: Text('Submitted. Your ID badge appears after review.'),
             backgroundColor: Colors.green,
           ),
         );
@@ -75,7 +100,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
 
         return Container(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1F222A) : Colors.white,
+            color: context.tokens.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: EdgeInsets.only(
@@ -94,7 +119,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(0.3),
+                      color: context.tokens.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -124,16 +149,15 @@ class _VerificationSheetState extends State<VerificationSheet> {
                             style: TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : Colors.black87,
+                              color: context.tokens.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Verified badges boost responses by up to 3x',
+                            'A verified badge helps people trust you',
                             style: TextStyle(
                               fontSize: 12,
-                              color:
-                                  isDark ? Colors.grey[400] : Colors.grey[600],
+                              color: context.tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -148,18 +172,11 @@ class _VerificationSheetState extends State<VerificationSheet> {
                   subtitle: user?.email ?? 'No email linked',
                   isVerified: status.emailVerified,
                   onAction: () async {
-                    if (user != null && !status.emailVerified) {
-                      await user.sendEmailVerification();
-                      await _verificationService.markEmailVerified();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Verification updated for email.'),
-                            backgroundColor: Colors.green,
-                          ),
-                        );
-                      }
-                    }
+                    if (!await showEmailCodeSheet(context)) return;
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Email verified.')),
+                    );
                   },
                 ),
                 const SizedBox(height: 12),
@@ -177,13 +194,16 @@ class _VerificationSheetState extends State<VerificationSheet> {
                 _buildVerificationTile(
                   icon: Icons.badge_outlined,
                   title: 'ID Verification',
-                  subtitle:
-                      status.idVerified
-                          ? 'Government / Student ID verified'
-                          : 'Upload ID proof to earn verified shield',
+                  subtitle: switch ((status.idVerified, status.idStatus)) {
+                    (true, _) => status.badgeBasis,
+                    (false, 'pending') => 'Our team is checking your photo',
+                    (false, 'rejected') =>
+                      'Not accepted: ${_rejectReason ?? 'upload again'}',
+                    _ => 'Upload ID proof to earn verified shield',
+                  },
                   isVerified: status.idVerified,
                   customTrailing:
-                      !status.idVerified
+                      !status.idVerified && status.idStatus != 'pending'
                           ? TextButton(
                             onPressed: _isUploading ? null : _showUploadDialog,
                             child:
@@ -234,27 +254,36 @@ class _VerificationSheetState extends State<VerificationSheet> {
       context: context,
       builder:
           (ctx) => AlertDialog(
-            backgroundColor: const Color(0xFF23262F),
-            title: const Text(
+            backgroundColor: context.tokens.surface,
+            title: Text(
               'Submit ID Proof',
-              style: TextStyle(color: Colors.white),
+              style: TextStyle(color: context.tokens.textPrimary),
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
+                  'A Livora team member checks this photo by hand. Other users '
+                  'never see it. For Aadhaar, cover the first 8 digits.',
+                  style: context.tokens.label,
+                ),
+                const SizedBox(height: 12),
+                Text(
                   'Select document type:',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(
+                    color: context.tokens.textSecondary,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedIdType,
-                  dropdownColor: const Color(0xFF23262F),
-                  style: const TextStyle(color: Colors.white),
+                  dropdownColor: context.tokens.surface,
+                  style: TextStyle(color: context.tokens.textPrimary),
                   decoration: InputDecoration(
                     filled: true,
-                    fillColor: Colors.black26,
+                    fillColor: context.tokens.bg,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -274,17 +303,24 @@ class _VerificationSheetState extends State<VerificationSheet> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text(
+                child: Text(
                   'Cancel',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(color: context.tokens.textSecondary),
                 ),
+              ),
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _uploadDocument(ImageSource.gallery);
+                },
+                child: const Text('Gallery'),
               ),
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _uploadDocument();
+                  _uploadDocument(ImageSource.camera);
                 },
-                child: const Text('Choose Photo'),
+                child: const Text('Take photo'),
               ),
             ],
           ),
@@ -302,18 +338,25 @@ class _VerificationSheetState extends State<VerificationSheet> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF2A2E39).withOpacity(0.6),
+        color: context.tokens.bg,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color:
               isVerified
-                  ? Colors.green.withOpacity(0.3)
-                  : Colors.white.withOpacity(0.06),
+                  ? context.tokens.success.withOpacity(0.3)
+                  : context.tokens.border,
         ),
       ),
       child: Row(
         children: [
-          Icon(icon, color: isVerified ? Colors.green : Colors.grey, size: 24),
+          Icon(
+            icon,
+            color:
+                isVerified
+                    ? context.tokens.success
+                    : context.tokens.textSecondary,
+            size: 24,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -323,17 +366,17 @@ class _VerificationSheetState extends State<VerificationSheet> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: context.tokens.textPrimary,
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                       ),
                     ),
                     if (isVerified) ...[
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.check_circle_rounded,
-                        color: Colors.green,
+                        color: context.tokens.success,
                         size: 15,
                       ),
                     ],
@@ -342,8 +385,11 @@ class _VerificationSheetState extends State<VerificationSheet> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: TextStyle(color: Colors.grey[400], fontSize: 11),
-                  maxLines: 1,
+                  style: TextStyle(
+                    color: context.tokens.textSecondary,
+                    fontSize: 11,
+                  ),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -351,7 +397,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
           ),
           if (customTrailing != null)
             customTrailing
-          else if (!isVerified)
+          else if (!isVerified && title != 'ID Verification')
             TextButton(
               onPressed: onAction,
               child: const Text('Verify', style: TextStyle(fontSize: 12)),

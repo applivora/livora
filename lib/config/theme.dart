@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 
 class BuddyTheme {
   // Primary colors
@@ -133,498 +134,143 @@ class BuddyTheme {
   static const Color validationWarningTextColor = Color(0xFFD68910);
   static const Color validationInfoTextColor = Color(0xFF2874A6);
 
-  // Get the app theme data
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme =>
+      _build(LivoraTokens.light, Brightness.light);
+  static ThemeData get darkTheme => _build(LivoraTokens.dark, Brightness.dark);
+
+  static ThemeData _build(LivoraTokens t, Brightness brightness) {
+    TextStyle text(double size, [FontWeight? weight, Color? color]) =>
+        TextStyle(
+          fontSize: size,
+          fontWeight: weight,
+          color: color ?? t.textPrimary,
+        );
+    final small = text(fontSizeSm, FontWeight.w600);
+    final corner = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(borderRadiusSm),
+    );
+    const padding = EdgeInsets.symmetric(
+      vertical: spacingSm,
+      horizontal: spacingMd,
+    );
+    OutlineInputBorder field(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(borderRadiusSm),
+      borderSide: side,
+    );
+    final scheme =
+        brightness == Brightness.dark
+            ? const ColorScheme.dark()
+            : const ColorScheme.light();
+
     return ThemeData(
+      brightness: brightness,
+      extensions: [t],
       primaryColor: primaryColor,
-      colorScheme: ColorScheme.light(
-        primary: primaryColor,
+      colorScheme: scheme.copyWith(
+        primary: brightness == Brightness.dark ? primaryColor : t.primaryFill,
+        onPrimary: t.onPrimary,
         secondary: secondaryColor,
-        error: errorColor,
-        surface: backgroundPrimaryColor,
+        error: t.danger,
+        surface: t.bg,
+        onSurface: t.textPrimary,
+        onSurfaceVariant: t.textSecondary,
+        outline: t.border,
+        outlineVariant: t.border,
       ),
-      scaffoldBackgroundColor: backgroundPrimaryColor,
+      scaffoldBackgroundColor: t.bg,
       fontFamily: 'Roboto',
-      textTheme: _buildTextTheme(),
-      appBarTheme: _buildAppBarTheme(),
-      cardTheme: _buildCardTheme(),
-      elevatedButtonTheme: _buildElevatedButtonTheme(),
-      outlinedButtonTheme: _buildOutlinedButtonTheme(),
-      textButtonTheme: _buildTextButtonTheme(),
-      inputDecorationTheme: _buildInputDecorationTheme(),
-      dividerTheme: _buildDividerTheme(),
-      iconTheme: _buildIconTheme(),
-      bottomNavigationBarTheme: _buildBottomNavigationBarTheme(),
-      tabBarTheme: _buildTabBarTheme(),
-      floatingActionButtonTheme: _buildFloatingActionButtonTheme(),
-    );
-  }
-
-  // Dark theme variant
-  static ThemeData get darkTheme {
-    return ThemeData(
-      primaryColor: primaryColor,
-      colorScheme: ColorScheme.dark(
-        primary: primaryColor,
-        secondary: secondaryColor,
-        error: errorColor,
-        surface: const Color(0xFF121212),
+      textTheme: TextTheme(
+        displayLarge: text(fontSizeDisplay, FontWeight.bold),
+        displayMedium: text(fontSizeXxl, FontWeight.bold),
+        displaySmall: text(fontSizeXl, FontWeight.bold),
+        headlineMedium: text(fontSizeLg, FontWeight.w600),
+        headlineSmall: text(fontSizeMd, FontWeight.w600),
+        titleLarge: text(fontSizeMd, FontWeight.w600),
+        titleMedium: small,
+        titleSmall: text(fontSizeXs, FontWeight.w600),
+        bodyLarge: text(fontSizeMd),
+        bodyMedium: text(fontSizeSm),
+        bodySmall: text(fontSizeXs, null, t.textSecondary),
+        labelLarge: text(fontSizeSm, FontWeight.w600, t.primaryText),
       ),
-      scaffoldBackgroundColor: const Color(0xFF121212),
-      fontFamily: 'Roboto',
-      textTheme: _buildDarkTextTheme(),
-      appBarTheme: _buildDarkAppBarTheme(),
-      cardTheme: _buildDarkCardTheme(),
-      elevatedButtonTheme: _buildElevatedButtonTheme(),
-      outlinedButtonTheme: _buildDarkOutlinedButtonTheme(),
-      textButtonTheme: _buildTextButtonTheme(),
-      inputDecorationTheme: _buildDarkInputDecorationTheme(),
-      dividerTheme: _buildDarkDividerTheme(),
-      iconTheme: _buildDarkIconTheme(),
-      bottomNavigationBarTheme: _buildDarkBottomNavigationBarTheme(),
-      tabBarTheme: _buildDarkTabBarTheme(),
-      floatingActionButtonTheme: _buildFloatingActionButtonTheme(),
-    );
-  }
-
-  // Build text theme
-  static TextTheme _buildTextTheme() {
-    return const TextTheme(
-      displayLarge: TextStyle(
-        fontSize: fontSizeDisplay,
-        fontWeight: FontWeight.bold,
-        color: textPrimaryColor,
+      appBarTheme: AppBarTheme(
+        backgroundColor: t.bg,
+        elevation: 0,
+        centerTitle: false,
+        iconTheme: IconThemeData(color: t.textPrimary),
+        titleTextStyle: text(fontSizeLg, FontWeight.w600),
       ),
-      displayMedium: TextStyle(
-        fontSize: fontSizeXxl,
-        fontWeight: FontWeight.bold,
-        color: textPrimaryColor,
-      ),
-      displaySmall: TextStyle(
-        fontSize: fontSizeXl,
-        fontWeight: FontWeight.bold,
-        color: textPrimaryColor,
-      ),
-      headlineMedium: TextStyle(
-        fontSize: fontSizeLg,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor,
-      ),
-      headlineSmall: TextStyle(
-        fontSize: fontSizeMd,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor,
-      ),
-      titleLarge: TextStyle(
-        fontSize: fontSizeMd,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor,
-      ),
-      titleMedium: TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor,
-      ),
-      titleSmall: TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor,
-      ),
-      bodyLarge: TextStyle(fontSize: fontSizeMd, color: textPrimaryColor),
-      bodyMedium: TextStyle(fontSize: fontSizeSm, color: textPrimaryColor),
-      bodySmall: TextStyle(fontSize: fontSizeXs, color: textSecondaryColor),
-      labelLarge: TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-        color: primaryColor,
-      ),
-    );
-  }
-
-  // Build dark text theme
-  static TextTheme _buildDarkTextTheme() {
-    return TextTheme(
-      displayLarge: TextStyle(
-        fontSize: fontSizeDisplay,
-        fontWeight: FontWeight.bold,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      displayMedium: TextStyle(
-        fontSize: fontSizeXxl,
-        fontWeight: FontWeight.bold,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      displaySmall: TextStyle(
-        fontSize: fontSizeXl,
-        fontWeight: FontWeight.bold,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      headlineMedium: TextStyle(
-        fontSize: fontSizeLg,
-        fontWeight: FontWeight.w600,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      headlineSmall: TextStyle(
-        fontSize: fontSizeMd,
-        fontWeight: FontWeight.w600,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      titleLarge: TextStyle(
-        fontSize: fontSizeMd,
-        fontWeight: FontWeight.w600,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      titleMedium: TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      titleSmall: TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w600,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      bodyLarge: TextStyle(
-        fontSize: fontSizeMd,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      bodyMedium: TextStyle(
-        fontSize: fontSizeSm,
-        color: Colors.white.withOpacity(0.87),
-      ),
-      bodySmall: TextStyle(
-        fontSize: fontSizeXs,
-        color: Colors.white.withOpacity(0.60),
-      ),
-      labelLarge: TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-        color: primaryColor,
-      ),
-    );
-  }
-
-  // Build app bar theme
-  static AppBarTheme _buildAppBarTheme() {
-    return const AppBarTheme(
-      backgroundColor: backgroundPrimaryColor,
-      elevation: 0,
-      centerTitle: false,
-      iconTheme: IconThemeData(color: textPrimaryColor),
-      titleTextStyle: TextStyle(
-        color: textPrimaryColor,
-        fontSize: fontSizeLg,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  // Build dark app bar theme
-  static AppBarTheme _buildDarkAppBarTheme() {
-    return AppBarTheme(
-      backgroundColor: const Color(0xFF121212),
-      elevation: 0,
-      centerTitle: false,
-      iconTheme: IconThemeData(color: Colors.white.withOpacity(0.87)),
-      titleTextStyle: TextStyle(
-        color: Colors.white.withOpacity(0.87),
-        fontSize: fontSizeLg,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  // Build card theme
-  static CardThemeData _buildCardTheme() {
-    return CardThemeData(
-      color: cardColor,
-      elevation: elevationXs,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(borderRadiusMd),
-      ),
-      margin: const EdgeInsets.all(spacingXs),
-    );
-  }
-
-  // Build dark card theme
-  static CardThemeData _buildDarkCardTheme() {
-    return CardThemeData(
-      color: const Color(0xFF1E1E1E),
-      elevation: elevationXs,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(borderRadiusMd),
-      ),
-      margin: const EdgeInsets.all(spacingXs),
-    );
-  }
-
-  // Build elevated button theme
-  static ElevatedButtonThemeData _buildElevatedButtonTheme() {
-    return ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: buttonPrimaryColor,
-        foregroundColor: buttonTextColor,
+      cardTheme: CardThemeData(
+        color: t.surface,
         elevation: elevationXs,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadiusSm),
+          borderRadius: BorderRadius.circular(borderRadiusMd),
         ),
-        padding: const EdgeInsets.symmetric(
-          vertical: spacingSm,
-          horizontal: spacingMd,
-        ),
-        textStyle: const TextStyle(
-          fontSize: fontSizeSm,
-          fontWeight: FontWeight.w600,
-        ),
+        margin: const EdgeInsets.all(spacingXs),
       ),
-    );
-  }
-
-  // Build outlined button theme
-  static OutlinedButtonThemeData _buildOutlinedButtonTheme() {
-    return OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: primaryColor,
-        side: const BorderSide(color: primaryColor),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadiusSm),
-        ),
-        padding: const EdgeInsets.symmetric(
-          vertical: spacingSm,
-          horizontal: spacingMd,
-        ),
-        textStyle: const TextStyle(
-          fontSize: fontSizeSm,
-          fontWeight: FontWeight.w600,
+      dialogTheme: DialogThemeData(backgroundColor: t.surface),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: t.surface),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: t.primaryFill,
+          foregroundColor: t.onPrimary,
+          elevation: elevationXs,
+          shape: corner,
+          padding: padding,
+          textStyle: small,
         ),
       ),
-    );
-  }
-
-  // Build dark outlined button theme
-  static OutlinedButtonThemeData _buildDarkOutlinedButtonTheme() {
-    return OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: primaryColor,
-        side: const BorderSide(color: primaryColor),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadiusSm),
-        ),
-        padding: const EdgeInsets.symmetric(
-          vertical: spacingSm,
-          horizontal: spacingMd,
-        ),
-        textStyle: const TextStyle(
-          fontSize: fontSizeSm,
-          fontWeight: FontWeight.w600,
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: t.primaryText,
+          side: BorderSide(color: t.primaryText),
+          shape: corner,
+          padding: padding,
+          textStyle: small,
         ),
       ),
-    );
-  }
-
-  // Build text button theme
-  static TextButtonThemeData _buildTextButtonTheme() {
-    return TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: primaryColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadiusSm),
-        ),
-        padding: const EdgeInsets.symmetric(
-          vertical: spacingXs,
-          horizontal: spacingSm,
-        ),
-        textStyle: const TextStyle(
-          fontSize: fontSizeSm,
-          fontWeight: FontWeight.w600,
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: t.primaryText,
+          shape: corner,
+          padding: const EdgeInsets.symmetric(
+            vertical: spacingXs,
+            horizontal: spacingSm,
+          ),
+          textStyle: small,
         ),
       ),
-    );
-  }
-
-  // Build input decoration theme
-  static InputDecorationTheme _buildInputDecorationTheme() {
-    return InputDecorationTheme(
-      filled: true,
-      fillColor: Colors.grey.shade200,
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: spacingSm,
-        horizontal: spacingMd,
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: t.surface,
+        contentPadding: padding,
+        border: field(BorderSide(color: t.border)),
+        enabledBorder: field(BorderSide(color: t.border)),
+        focusedBorder: field(BorderSide(color: t.primaryText, width: 1.5)),
+        errorBorder: field(BorderSide(color: t.danger, width: 1.5)),
+        hintStyle: text(fontSizeSm, null, t.textSecondary),
+        labelStyle: text(fontSizeSm, null, t.textSecondary),
+        errorStyle: text(fontSizeXs, null, t.danger),
       ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: BorderSide.none,
+      dividerTheme: DividerThemeData(
+        color: t.border,
+        space: spacingMd,
+        thickness: 1,
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: BorderSide.none,
+      iconTheme: IconThemeData(color: t.textPrimary, size: iconSizeMd),
+      tabBarTheme: TabBarThemeData(
+        labelColor: t.primaryText,
+        unselectedLabelColor: t.textSecondary,
+        indicatorColor: t.primaryText,
+        labelStyle: small,
+        unselectedLabelStyle: small,
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: const BorderSide(color: primaryColor, width: 1.5),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: t.primaryFill,
+        foregroundColor: t.onPrimary,
+        elevation: elevationSm,
+        highlightElevation: elevationMd,
       ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: const BorderSide(color: errorColor, width: 1.5),
-      ),
-      hintStyle: TextStyle(
-        color: textSecondaryColor.withOpacity(0.7),
-        fontSize: fontSizeSm,
-      ),
-      labelStyle: const TextStyle(
-        color: textSecondaryColor,
-        fontSize: fontSizeSm,
-      ),
-      errorStyle: const TextStyle(color: errorColor, fontSize: fontSizeXs),
-    );
-  }
-
-  // Build dark input decoration theme
-  static InputDecorationTheme _buildDarkInputDecorationTheme() {
-    return InputDecorationTheme(
-      filled: true,
-      fillColor: const Color(0xFF2C2C2C),
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: spacingSm,
-        horizontal: spacingMd,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: const BorderSide(color: primaryColor, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(borderRadiusSm),
-        borderSide: const BorderSide(color: errorColor, width: 1.5),
-      ),
-      hintStyle: TextStyle(
-        color: Colors.white.withOpacity(0.5),
-        fontSize: fontSizeSm,
-      ),
-      labelStyle: TextStyle(
-        color: Colors.white.withOpacity(0.7),
-        fontSize: fontSizeSm,
-      ),
-      errorStyle: const TextStyle(color: errorColor, fontSize: fontSizeXs),
-    );
-  }
-
-  // Build divider theme
-  static DividerThemeData _buildDividerTheme() {
-    return const DividerThemeData(
-      color: dividerColor,
-      space: spacingMd,
-      thickness: 1,
-    );
-  }
-
-  // Build dark divider theme
-  static DividerThemeData _buildDarkDividerTheme() {
-    return DividerThemeData(
-      color: Colors.white.withOpacity(0.1),
-      space: spacingMd,
-      thickness: 1,
-    );
-  }
-
-  // Build icon theme
-  static IconThemeData _buildIconTheme() {
-    return const IconThemeData(color: textPrimaryColor, size: iconSizeMd);
-  }
-
-  // Build dark icon theme
-  static IconThemeData _buildDarkIconTheme() {
-    return IconThemeData(
-      color: Colors.white.withOpacity(0.87),
-      size: iconSizeMd,
-    );
-  }
-
-  // Bottom navigation bar theme
-  static BottomNavigationBarThemeData _buildBottomNavigationBarTheme() {
-    return const BottomNavigationBarThemeData(
-      backgroundColor: backgroundPrimaryColor,
-      selectedItemColor: primaryColor,
-      unselectedItemColor: textSecondaryColor,
-      selectedLabelStyle: TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w500,
-      ),
-      unselectedLabelStyle: TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w500,
-      ),
-      showUnselectedLabels: true,
-      type: BottomNavigationBarType.fixed,
-      elevation: elevationMd,
-    );
-  }
-
-  // Dark bottom navigation bar theme
-  static BottomNavigationBarThemeData _buildDarkBottomNavigationBarTheme() {
-    return BottomNavigationBarThemeData(
-      backgroundColor: const Color(0xFF1E1E1E),
-      selectedItemColor: primaryColor,
-      unselectedItemColor: Colors.white.withOpacity(0.6),
-      selectedLabelStyle: const TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w500,
-      ),
-      unselectedLabelStyle: const TextStyle(
-        fontSize: fontSizeXs,
-        fontWeight: FontWeight.w500,
-      ),
-      showUnselectedLabels: true,
-      type: BottomNavigationBarType.fixed,
-      elevation: elevationMd,
-    );
-  }
-
-  // Tab bar theme
-  static TabBarThemeData _buildTabBarTheme() {
-    return const TabBarThemeData(
-      labelColor: primaryColor,
-      unselectedLabelColor: textSecondaryColor,
-      indicatorColor: primaryColor,
-      labelStyle: TextStyle(fontSize: fontSizeSm, fontWeight: FontWeight.w600),
-      unselectedLabelStyle: TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  // Dark tab bar theme
-  static TabBarThemeData _buildDarkTabBarTheme() {
-    return TabBarThemeData(
-      labelColor: primaryColor,
-      unselectedLabelColor: Colors.white.withOpacity(0.6),
-      indicatorColor: primaryColor,
-      labelStyle: const TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-      ),
-      unselectedLabelStyle: const TextStyle(
-        fontSize: fontSizeSm,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  // Floating action button theme
-  static FloatingActionButtonThemeData _buildFloatingActionButtonTheme() {
-    return const FloatingActionButtonThemeData(
-      backgroundColor: primaryColor,
-      foregroundColor: textLightColor,
-      elevation: elevationSm,
-      highlightElevation: elevationMd,
     );
   }
 

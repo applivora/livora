@@ -96,6 +96,7 @@ class _FeaturesMapSearchPageState extends State<FeaturesMapSearchPage> {
     final roomDocs = await roomStream.first;
     for (final doc in roomDocs) {
       final data = doc.data() as Map<String, dynamic>;
+      if (data['visibility'] != true) continue; // Unpaid or hidden
       // Filter out expired listings
       final expiryDateRaw = data['expiryDate'];
       DateTime? expiryDate;
@@ -139,6 +140,7 @@ class _FeaturesMapSearchPageState extends State<FeaturesMapSearchPage> {
     final hostelDocs = await hostelStream.first;
     for (final doc in hostelDocs) {
       final data = doc.data() as Map<String, dynamic>;
+      if (data['visibility'] != true) continue; // Unpaid or hidden
       // Filter out expired listings
       final expiryDateRaw = data['expiryDate'];
       DateTime? expiryDate;
@@ -182,6 +184,7 @@ class _FeaturesMapSearchPageState extends State<FeaturesMapSearchPage> {
     final serviceDocs = await serviceStream.first;
     for (final doc in serviceDocs) {
       final data = doc.data() as Map<String, dynamic>;
+      if (data['visibility'] != true) continue; // Unpaid or hidden
       // Filter out expired listings
       final expiryDateRaw = data['expiryDate'];
       DateTime? expiryDate;

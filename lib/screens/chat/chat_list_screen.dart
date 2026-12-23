@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:buddy/services/optimized_chat_service.dart';
 import 'package:buddy/services/user_repository.dart';
 import 'package:buddy/screens/chat/chat_screen.dart';
-import 'package:buddy/services/monetization_resolver.dart';
-import 'package:buddy/screens/payment/premium_plans_page.dart';
-import 'package:buddy/config/theme.dart';
 import 'package:buddy/widgets/common/verification_badge.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -25,37 +23,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
   String searchQuery = '';
   bool showSearchBar = false;
   final TextEditingController _searchController = TextEditingController();
-  bool _isLoadingAccess = true;
-  bool _hasAccess = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkAccess();
-  }
-
-  Future<void> _checkAccess() async {
-    final monetization = MonetizationResolver();
-    if (!monetization.shouldShowAds) {
-      if (mounted) {
-        setState(() {
-          _hasAccess = true;
-          _isLoadingAccess = false;
-        });
-      }
-      return;
-    }
-
-    final hasPlan = await UserRepository.hasActivePlan();
-    final hasListing = await UserRepository.hasActiveListing();
-
-    if (mounted) {
-      setState(() {
-        _hasAccess = hasPlan || hasListing || !monetization.shouldShowAds;
-        _isLoadingAccess = false;
-      });
-    }
-  }
 
   @override
   void dispose() {
@@ -68,146 +35,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Check if user has premium access (active plan, active listing, or monetization status)
-    final monetization = MonetizationResolver();
-    final hasPremiumAccess = _hasAccess || !monetization.shouldShowAds;
-
-    // Show loading indicator while verifying access
-    if (_isLoadingAccess && !hasPremiumAccess) {
-      return Scaffold(
-        backgroundColor:
-            isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF8FAFC),
-        appBar: AppBar(
-          title: const Text(
-            'Messages',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: isDark ? const Color(0xFF1F1F1F) : Colors.white,
-          elevation: 0,
-        ),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    // Show premium upgrade prompt for free users
-    if (hasPremiumAccess == false) {
-      return Scaffold(
-        backgroundColor:
-            isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF8FAFC),
-        appBar: AppBar(
-          title: const Text(
-            'Messages',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: isDark ? const Color(0xFF1F1F1F) : Colors.white,
-          elevation: 0,
-        ),
-        body: Center(
-          child: Container(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(60),
-                  ),
-                  child: const Icon(
-                    Icons.lock_outline,
-                    color: Colors.white,
-                    size: 50,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text(
-                  'Premium Feature',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF1F2937),
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Access to messages is available for:',
-                  style: TextStyle(
-                    color: isDark ? Colors.white70 : const Color(0xFF6B7280),
-                    fontSize: 16,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                // Feature list
-                _buildFeatureItem(
-                  icon: Icons.stars,
-                  text: 'Premium Members',
-                  isDark: isDark,
-                ),
-                const SizedBox(height: 12),
-                _buildFeatureItem(
-                  icon: Icons.home_work,
-                  text: 'Users with Active Listings',
-                  isDark: isDark,
-                ),
-                const SizedBox(height: 32),
-                // Upgrade button
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const PremiumPlansPage(),
-                        ),
-                      );
-                      _checkAccess();
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: BuddyTheme.primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'Upgrade to Premium',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    'Go Back',
-                    style: TextStyle(
-                      color: isDark ? Colors.white70 : const Color(0xFF6B7280),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    // Original chat list for premium users
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF8FAFC),
+      backgroundColor: context.tokens.bg,
       appBar: AppBar(
         title:
             showSearchBar
@@ -215,14 +44,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   controller: _searchController,
                   autofocus: true,
                   style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF1F2937),
+                    color: context.tokens.textPrimary,
                     fontSize: 18,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Search by username...',
-                    hintStyle: TextStyle(
-                      color: isDark ? Colors.white54 : const Color(0xFF9CA3AF),
-                    ),
+                    hintStyle: TextStyle(color: context.tokens.textSecondary),
                     border: InputBorder.none,
                   ),
                   onChanged: (value) {
@@ -260,22 +87,20 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     ),
                   ],
                 ),
-        backgroundColor: isDark ? const Color(0xFF1F1F1F) : Colors.white,
+        backgroundColor: context.tokens.surface,
         elevation: 0,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          color: isDark ? Colors.white : const Color(0xFF1F2937),
+          color: context.tokens.textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.w700,
         ),
         actions: [
           if (showSearchBar)
             IconButton(
-              icon: Icon(
-                Icons.close,
-                color: isDark ? Colors.white : const Color(0xFF6B7280),
-              ),
+              tooltip: 'Close',
+              icon: Icon(Icons.close, color: context.tokens.textSecondary),
               onPressed: () {
                 setState(() {
                   showSearchBar = false;
@@ -288,19 +113,17 @@ class _ChatListScreenState extends State<ChatListScreen> {
             Container(
               margin: const EdgeInsets.only(right: 8),
               child: IconButton(
+                tooltip: 'Search',
                 icon: Container(
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color:
-                        isDark
-                            ? const Color(0xFF374151)
-                            : const Color(0xFFF3F4F6),
+                    color: context.tokens.border,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Icon(
                     Icons.search,
-                    color: isDark ? Colors.white70 : const Color(0xFF6B7280),
+                    color: context.tokens.textSecondary,
                     size: 18,
                   ),
                 ),
@@ -314,10 +137,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(
-            height: 1,
-            color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB),
-          ),
+          child: Container(height: 1, color: context.tokens.border),
         ),
       ),
       body: StreamBuilder<List<Map<String, dynamic>>>(
@@ -333,13 +153,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     Icon(
                       Icons.error_outline,
                       size: 48,
-                      color: isDark ? Colors.red[400] : Colors.red[600],
+                      color: context.tokens.danger,
                     ),
                     const SizedBox(height: 16),
                     Text(
                       'Error loading chats',
                       style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF374151),
+                        color: context.tokens.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                       ),
@@ -348,8 +168,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     Text(
                       '${snapshot.error}',
                       style: TextStyle(
-                        color:
-                            isDark ? Colors.white60 : const Color(0xFF6B7280),
+                        color: context.tokens.textSecondary,
                         fontSize: 14,
                       ),
                       textAlign: TextAlign.center,
@@ -391,17 +210,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       width: 100,
                       height: 100,
                       decoration: BoxDecoration(
-                        color:
-                            isDark
-                                ? const Color(0xFF374151)
-                                : const Color(0xFFF3F4F6),
+                        color: context.tokens.border,
                         borderRadius: BorderRadius.circular(50),
                       ),
                       child: Icon(
                         Icons.chat_bubble_outline,
                         size: 40,
-                        color:
-                            isDark ? Colors.white54 : const Color(0xFF9CA3AF),
+                        color: context.tokens.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -410,7 +225,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           ? 'No messages yet'
                           : 'No chats found',
                       style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF374151),
+                        color: context.tokens.textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                       ),
@@ -421,8 +236,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           ? 'Start a conversation with someone'
                           : 'Try a different search term',
                       style: TextStyle(
-                        color:
-                            isDark ? Colors.white60 : const Color(0xFF6B7280),
+                        color: context.tokens.textSecondary,
                         fontSize: 14,
                       ),
                       textAlign: TextAlign.center,
@@ -486,12 +300,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF23262F) : Colors.white,
+        color: context.tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB),
-          width: 1,
-        ),
+        border: Border.all(color: context.tokens.border, width: 1),
       ),
       child: Material(
         color: Colors.transparent,
@@ -519,13 +330,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   height: 48,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color:
-                          isDark
-                              ? const Color(0xFF374151)
-                              : const Color(0xFFE5E7EB),
-                      width: 2,
-                    ),
+                    border: Border.all(color: context.tokens.border, width: 2),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(22),
@@ -536,44 +341,26 @@ class _ChatListScreenState extends State<ChatListScreen> {
                               fit: BoxFit.cover,
                               placeholder:
                                   (context, url) => Container(
-                                    color:
-                                        isDark
-                                            ? const Color(0xFF374151)
-                                            : const Color(0xFFF3F4F6),
+                                    color: context.tokens.border,
                                     child: Icon(
                                       Icons.person,
-                                      color:
-                                          isDark
-                                              ? Colors.white54
-                                              : const Color(0xFF9CA3AF),
+                                      color: context.tokens.textSecondary,
                                     ),
                                   ),
                               errorWidget:
                                   (context, url, error) => Container(
-                                    color:
-                                        isDark
-                                            ? const Color(0xFF374151)
-                                            : const Color(0xFFF3F4F6),
+                                    color: context.tokens.border,
                                     child: Icon(
                                       Icons.person,
-                                      color:
-                                          isDark
-                                              ? Colors.white54
-                                              : const Color(0xFF9CA3AF),
+                                      color: context.tokens.textSecondary,
                                     ),
                                   ),
                             )
                             : Container(
-                              color:
-                                  isDark
-                                      ? const Color(0xFF374151)
-                                      : const Color(0xFFF3F4F6),
+                              color: context.tokens.border,
                               child: Icon(
                                 Icons.person,
-                                color:
-                                    isDark
-                                        ? Colors.white54
-                                        : const Color(0xFF9CA3AF),
+                                color: context.tokens.textSecondary,
                               ),
                             ),
                   ),
@@ -598,10 +385,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                         TextSpan(
                                           text: 'Chat with ',
                                           style: TextStyle(
-                                            color:
-                                                isDark
-                                                    ? Colors.white60
-                                                    : const Color(0xFF6B7280),
+                                            color: context.tokens.textSecondary,
                                             fontSize: 14,
                                             fontWeight: FontWeight.w400,
                                           ),
@@ -609,10 +393,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                         TextSpan(
                                           text: otherUsername,
                                           style: TextStyle(
-                                            color:
-                                                isDark
-                                                    ? Colors.white
-                                                    : const Color(0xFF1F2937),
+                                            color: context.tokens.textPrimary,
                                             fontSize: 16,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -634,10 +415,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                             Text(
                               _formatTime(lastMessageTime),
                               style: TextStyle(
-                                color:
-                                    isDark
-                                        ? Colors.white54
-                                        : const Color(0xFF6B7280),
+                                color: context.tokens.textSecondary,
                                 fontSize: 12,
                               ),
                             ),
@@ -649,8 +427,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                         // Show who sent the last message
                         '$lastMessagePrefix$lastMessage',
                         style: TextStyle(
-                          color:
-                              isDark ? Colors.white70 : const Color(0xFF6B7280),
+                          color: context.tokens.textSecondary,
                           fontSize: 14,
                         ),
                         maxLines: 1,
@@ -672,12 +449,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF23262F) : Colors.white,
+        color: context.tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB),
-          width: 1,
-        ),
+        border: Border.all(color: context.tokens.border, width: 1),
       ),
       child: Row(
         children: [
@@ -686,7 +460,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF374151) : const Color(0xFFF3F4F6),
+              color: context.tokens.border,
               borderRadius: BorderRadius.circular(24),
             ),
           ),
@@ -700,10 +474,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   width: 120,
                   height: 16,
                   decoration: BoxDecoration(
-                    color:
-                        isDark
-                            ? const Color(0xFF374151)
-                            : const Color(0xFFF3F4F6),
+                    color: context.tokens.border,
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
@@ -712,10 +483,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   width: 200,
                   height: 12,
                   decoration: BoxDecoration(
-                    color:
-                        isDark
-                            ? const Color(0xFF374151)
-                            : const Color(0xFFF3F4F6),
+                    color: context.tokens.border,
                     borderRadius: BorderRadius.circular(6),
                   ),
                 ),
@@ -750,26 +518,5 @@ class _ChatListScreenState extends State<ChatListScreen> {
     } else {
       return 'now';
     }
-  }
-
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String text,
-    required bool isDark,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, color: const Color(0xFF3B82F6), size: 24),
-        const SizedBox(width: 12),
-        Text(
-          text,
-          style: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF374151),
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
   }
 }

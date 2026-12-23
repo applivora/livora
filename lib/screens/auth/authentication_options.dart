@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
-import 'package:buddy/screens/auth/google_profile_completion.dart';
+import 'package:buddy/services/account_service.dart';
 
 class AuthOptionsPage extends StatefulWidget {
   const AuthOptionsPage({super.key});
@@ -23,16 +20,13 @@ class _AuthOptionsPageState extends State<AuthOptionsPage> {
     return Stack(
       children: [
         Scaffold(
-          backgroundColor:
-              isDark ? const Color(0xFF121212) : const Color(0xFFF8FAFF),
+          backgroundColor: context.tokens.bg,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
             systemOverlayStyle:
                 isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-            iconTheme: IconThemeData(
-              color: isDark ? Colors.white : const Color(0xFF1E3A8A),
-            ),
+            iconTheme: IconThemeData(color: context.tokens.textPrimary),
           ),
           body: SafeArea(
             child: Padding(
@@ -89,7 +83,7 @@ class _AuthOptionsPageState extends State<AuthOptionsPage> {
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : const Color(0xFF1E3A8A),
+            color: context.tokens.textPrimary,
             letterSpacing: -0.5,
           ),
         ),
@@ -181,137 +175,22 @@ class _AuthOptionsPageState extends State<AuthOptionsPage> {
   }
 
   Future<void> _signInWithGoogle() async {
-    setState(() {
-      _isGoogleLoading = true;
-    });
+    setState(() => _isGoogleLoading = true);
     try {
-      if (kIsWeb) {
-        GoogleAuthProvider googleProvider = GoogleAuthProvider();
-        final userCredential = await FirebaseAuth.instance.signInWithPopup(
-          googleProvider,
-        );
-        final user = userCredential.user;
-        if (user == null) {
-          setState(() {
-            _isGoogleLoading = false;
-          });
-          return;
-        }
-        final doc =
-            await FirebaseFirestore.instance
-                .collection('users')
-                .doc(user.uid)
-                .get();
-        if (!doc.exists) {
-          final result = await Navigator.push<Map<String, String>>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => GoogleProfileCompletionPage(),
-            ),
-          );
-          if (result == null ||
-              result['username'] == null ||
-              result['phone'] == null) {
-            await FirebaseAuth.instance.signOut();
-            setState(() {
-              _isGoogleLoading = false;
-            });
-            return;
-          }
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .set({
-                'userId': user.uid,
-                'username': result['username'],
-                'phone': result['phone'],
-                'email': user.email ?? '',
-                'profileImageUrl': user.photoURL ?? '',
-                'accountStatus': 'active',
-                'createdAt': DateTime.now().toIso8601String(),
-              });
-          await user.updateDisplayName(result['username']);
-        }
-        if (mounted) {
-          setState(() {
-            _isGoogleLoading = false;
-          });
-          Navigator.pushReplacementNamed(context, '/home');
-        }
-        return;
+      final signedIn = await AccountService.signInWithGoogle();
+      if (!mounted) return;
+      setState(() => _isGoogleLoading = false);
+      // The splash screen decides between name entry and home
+      if (signedIn) {
+        Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
       }
-      await GoogleSignIn().signOut();
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-      if (googleUser == null) {
-        setState(() {
-          _isGoogleLoading = false;
-        });
-        return;
-      }
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
-      final user = userCredential.user;
-      if (user == null) {
-        setState(() {
-          _isGoogleLoading = false;
-        });
-        return;
-      }
-      final doc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-      if (!doc.exists) {
-        final result = await Navigator.push<Map<String, String>>(
-          context,
-          MaterialPageRoute(
-            builder: (context) => GoogleProfileCompletionPage(),
-          ),
-        );
-        if (result == null ||
-            result['username'] == null ||
-            result['phone'] == null) {
-          setState(() {
-            _isGoogleLoading = false;
-          });
-          await GoogleSignIn().signOut();
-          await FirebaseAuth.instance.signOut();
-          return;
-        }
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'userId': user.uid,
-          'username': result['username'],
-          'phone': result['phone'],
-          'email': user.email ?? '',
-          'profileImageUrl': user.photoURL ?? '',
-          'accountStatus': 'active',
-          'createdAt': DateTime.now().toIso8601String(),
-        }, SetOptions(merge: true));
-        await user.updateDisplayName(result['username']);
-      }
-      if (mounted) {
-        setState(() {
-          _isGoogleLoading = false;
-        });
-        Navigator.pushReplacementNamed(context, '/home');
-      }
-    } catch (e, stack) {
-      setState(() {
-        _isGoogleLoading = false;
-      });
+    } catch (e) {
       debugPrint('Google sign-in failed: $e');
-      debugPrint('Stack trace: $stack');
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Google sign-in failed: $e')));
+      if (!mounted) return;
+      setState(() => _isGoogleLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Google sign-in failed. Try again.')),
+      );
     }
   }
 

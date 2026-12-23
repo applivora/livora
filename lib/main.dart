@@ -13,8 +13,7 @@ import 'package:buddy/screens/details/hostelpg_details.dart';
 import 'package:buddy/screens/settings/privacy_page.dart';
 // Edit pages removed: edit_hostelpg.dart, edit_property.dart, edit_service.dart
 // Placeholder routes for removed edit pages (prevents build errors).
-import 'package:buddy/screens/onboarding/onboarding_screen.dart'; // Changed from landing_screen.dart
-import 'package:buddy/screens/auth/authentication_options.dart'; // Importing the new Authentication Options page
+import 'package:buddy/screens/onboarding/flow/onboarding_flow.dart';
 import 'package:buddy/screens/auth/phone_verification.dart'; // Added import for phone verification
 import 'api/firebase_api.dart'; // Import Firebase API for notifications
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -139,17 +138,25 @@ class BuddyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Buddy',
+      title: 'Livora',
       theme: BuddyTheme.lightTheme,
       darkTheme: BuddyTheme.darkTheme,
-      themeMode:
-          ThemeMode.system, // Respect user's system-wide theme preference
+      themeMode: ThemeMode.system,
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey, // Use global navigator key
       navigatorObservers: [routeObserver], // Add route observer
+      // Screens without an app bar still need readable status bar icons
+      builder:
+          (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value:
+                Theme.of(context).brightness == Brightness.dark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark,
+            child: child!,
+          ),
       home: NotificationPermissionHandler(child: AuthStateHandler()),
       routes: {
-        '/auth-options': (context) => const AuthOptionsPage(),
+        '/auth-options': (context) => const OnboardingEntry(skipWelcome: true),
         '/phone-verification':
             (context) =>
                 PhoneVerificationPage(), // Added route for phone verification
@@ -208,7 +215,9 @@ class AuthStateHandler extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         } else if (snapshot.hasData) {
           return const SplashScreenWrapper();
         } else {
@@ -216,40 +225,10 @@ class AuthStateHandler extends StatelessWidget {
           if (kIsWeb) {
             return const LivoraLandingPage();
           } else {
-            return OnboardingScreenWrapper();
+            return const OnboardingEntry();
           }
         }
       },
     );
-  }
-}
-
-class OnboardingScreenWrapper extends StatefulWidget {
-  const OnboardingScreenWrapper({super.key});
-
-  // Renamed class
-  @override
-  State<OnboardingScreenWrapper> createState() =>
-      _OnboardingScreenWrapperState();
-}
-
-class _OnboardingScreenWrapperState extends State<OnboardingScreenWrapper> {
-  // Updated class name
-  bool _showOnboarding = true; // Renamed variable
-
-  void _onOnboardingComplete() {
-    // Renamed method
-    setState(() {
-      _showOnboarding = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_showOnboarding) {
-      return OnboardingScreen(onComplete: _onOnboardingComplete);
-    } else {
-      return const AuthOptionsPage();
-    }
   }
 }

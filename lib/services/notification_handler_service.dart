@@ -26,13 +26,8 @@ class NotificationHandlerService {
     if (_isInitialized) return;
 
     try {
-      // Request permission for iOS
-      final settings = await _messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
+      // Do not prompt at launch, only read the current status
+      final settings = await _messaging.getNotificationSettings();
 
       if (settings.authorizationStatus == AuthorizationStatus.denied) {
         debugPrint('User denied notification permissions');

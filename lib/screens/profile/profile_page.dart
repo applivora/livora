@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
+import 'package:buddy/screens/vibe/vibe_check_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/config/admin_config.dart';
-import 'package:buddy/widgets/ios_tab_bar.dart';
 import 'package:buddy/screens/admin/moderation_screen.dart';
 import 'package:buddy/screens/admin/change_price_page.dart';
 import 'package:buddy/screens/profile/edit_profile.dart';
@@ -16,7 +17,6 @@ import 'package:buddy/screens/listings/banner_changing.dart';
 import 'package:buddy/screens/chat/chat_list_screen.dart';
 
 import 'package:buddy/screens/payment/premium_plans_page.dart';
-import 'package:buddy/services/user_repository.dart';
 import 'package:buddy/services/optimized_image_service.dart';
 import 'package:buddy/services/performance_monitor_service.dart';
 import 'package:buddy/services/membership_service.dart';
@@ -173,67 +173,52 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return WillPopScope(
-      onWillPop: () async {
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil('/home', (route) => false);
-        return false;
-      },
-      child: Scaffold(
-        backgroundColor:
-            isDark ? Colors.black : BuddyTheme.backgroundPrimaryColor,
-        body: Stack(
-          children: [
-            CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverAppBar(
-                  expandedHeight: 320,
-                  floating: false,
-                  pinned: true,
-                  backgroundColor:
-                      isDark ? Colors.black : BuddyTheme.backgroundPrimaryColor,
-                  flexibleSpace: LayoutBuilder(
-                    builder: (
-                      BuildContext context,
-                      BoxConstraints constraints,
-                    ) {
-                      return FlexibleSpaceBar(
-                        collapseMode: CollapseMode.parallax,
-                        background: Container(
-                          color:
-                              isDark
-                                  ? Colors.black
-                                  : BuddyTheme.backgroundPrimaryColor,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(height: 60),
-                              _buildProfileAvatar(isDark),
-                              const SizedBox(height: 20),
-                              _buildUserNameSection(isDark),
-                            ],
-                          ),
+    return Scaffold(
+      backgroundColor: context.tokens.bg,
+      body: Stack(
+        children: [
+          CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverAppBar(
+                expandedHeight: 320,
+                floating: false,
+                pinned: true,
+                backgroundColor: context.tokens.bg,
+                flexibleSpace: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return FlexibleSpaceBar(
+                      collapseMode: CollapseMode.parallax,
+                      background: Container(
+                        color: context.tokens.bg,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(height: 60),
+                            _buildProfileAvatar(isDark),
+                            const SizedBox(height: 20),
+                            _buildUserNameSection(isDark),
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-                SliverToBoxAdapter(child: _buildAccountSettingsSection(isDark)),
-                // Space so Logout scrolls clear of the floating tab bar.
-                SliverToBoxAdapter(
-                  child: SizedBox(height: IosTabBar.scrollBottomInset(context)),
-                ),
-              ],
-            ),
-            if (_isLoggingOut)
-              Container(
-                color: Colors.black.withOpacity(0.3),
-                child: const Center(child: CircularProgressIndicator()),
               ),
-          ],
-        ),
+              SliverToBoxAdapter(child: _buildAccountSettingsSection(isDark)),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: MediaQuery.paddingOf(context).bottom + 24,
+                ),
+              ),
+            ],
+          ),
+          if (_isLoggingOut)
+            Container(
+              color: Colors.black.withOpacity(0.3),
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+        ],
       ),
     );
   }
@@ -334,7 +319,7 @@ class _ProfilePageState extends State<ProfilePage> {
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : Colors.black,
+                color: context.tokens.textPrimary,
                 letterSpacing: 0.5,
               ),
             ),
@@ -369,9 +354,20 @@ class _ProfilePageState extends State<ProfilePage> {
               style: TextStyle(
                 fontSize: BuddyTheme.fontSizeLg,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : Colors.black,
+                color: context.tokens.textPrimary,
               ),
             ),
+          ),
+          _buildMenuOption(
+            icon: Icons.auto_awesome_outlined,
+            iconColor: context.tokens.vibe,
+            title: 'My Vibe',
+            onTap:
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const VibeCheckScreen()),
+                ),
+            isDark: isDark,
           ),
           _buildMenuOption(
             icon: Icons.verified_user_outlined,
@@ -450,7 +446,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               : 'No Active Membership',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black,
+                            color: context.tokens.textPrimary,
                           ),
                         ),
                         if (_currentPlan != null) ...[
@@ -459,8 +455,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             '${_currentPlan!['name']} - ${_currentPlan!['daysRemaining']} days remaining',
                             style: TextStyle(
                               fontSize: 12,
-                              color:
-                                  isDark ? Colors.grey[300] : Colors.grey[600],
+                              color: context.tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -473,34 +468,17 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ],
-          FutureBuilder<List<bool>>(
-            future: Future.wait([
-              UserRepository.hasActiveListing(),
-              UserRepository.hasActivePlan(),
-            ]),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return SizedBox(); // Or a loading indicator if you prefer
-              }
-              if (snapshot.hasData &&
-                  (snapshot.data![0] == true || snapshot.data![1] == true)) {
-                return _buildMenuOption(
-                  icon: Icons.person_outline,
-                  iconColor: BuddyTheme.primaryColor,
-                  title: 'Messages',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ChatListScreen(),
-                      ),
-                    );
-                  },
-                  isDark: isDark,
-                );
-              }
-              return SizedBox();
+          _buildMenuOption(
+            icon: Icons.chat_bubble_outline,
+            iconColor: BuddyTheme.primaryColor,
+            title: 'Messages',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ChatListScreen()),
+              );
             },
+            isDark: isDark,
           ),
           // --- Admin: moderation dashboard (reports, hide listings) ---
           if (isOwnerAdmin(FirebaseAuth.instance.currentUser))
@@ -640,12 +618,12 @@ class _ProfilePageState extends State<ProfilePage> {
             style: TextStyle(
               fontSize: BuddyTheme.fontSizeMd,
               fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : BuddyTheme.textPrimaryColor,
+              color: context.tokens.textPrimary,
             ),
           ),
           trailing: Icon(
             Icons.chevron_right,
-            color: isDark ? Colors.white54 : BuddyTheme.textSecondaryColor,
+            color: context.tokens.textSecondary,
           ),
           onTap: onTap,
           contentPadding: const EdgeInsets.symmetric(
@@ -661,7 +639,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 BuddyTheme.iconSizeMd +
                 BuddyTheme.spacingXs,
             endIndent: BuddyTheme.spacingMd,
-            color: isDark ? Colors.white24 : BuddyTheme.dividerColor,
+            color: context.tokens.border,
           ),
       ],
     );
