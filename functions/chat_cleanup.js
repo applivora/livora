@@ -2,30 +2,12 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const logger = require("firebase-functions/logger");
+const { readEnvironment } = require("./environment");
 const { GoogleAuth } = require("google-auth-library");
 
 const rtdb = admin.database();
 
 const RETENTION_MONTHS = 1; // Keep current month + previous calendar month window via partition string
-
-/**
- * Resolve the default Firebase / GCS bucket name.
- * @return {string}
- */
-function getBucketName() {
-  if (process.env.GCLOUD_STORAGE_BUCKET) {
-    return process.env.GCLOUD_STORAGE_BUCKET;
-  }
-  if (process.env.FIREBASE_CONFIG) {
-    try {
-      const cfg = JSON.parse(process.env.FIREBASE_CONFIG);
-      if (cfg.storageBucket) return cfg.storageBucket;
-    } catch (_) {
-      // ignore
-    }
-  }
-  return "application-livora.appspot.com";
-}
 
 /**
  * Archive chat partition to Cloud Storage before deletion.
@@ -35,7 +17,7 @@ function getBucketName() {
  * @return {Promise<string>}
  */
 async function archivePartition(chatRoomId, partition, partitionData) {
-  const bucket = admin.storage().bucket(getBucketName());
+  const bucket = admin.storage().bucket(readEnvironment().storageBucket);
 
   const archiveData = {
     chatRoomId,
@@ -85,9 +67,7 @@ function getCutoffPartition() {
  * @return {Promise<string[]>}
  */
 async function getChatRoomIds() {
-  const dbUrl =
-    admin.app().options.databaseURL ||
-    `https://${process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "application-livora"}-default-rtdb.firebaseio.com`;
+  const dbUrl = readEnvironment().databaseURL;
 
   try {
     const auth = new GoogleAuth({

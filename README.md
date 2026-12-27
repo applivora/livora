@@ -174,14 +174,10 @@ npm run lint
 ## 🚢 Deployment Workflow
 
 ```bash
-# Deploy Database Security Rules
-firebase deploy --only database
-
-# Deploy Firestore Security Rules & Indexes
-firebase deploy --only firestore
-
-# Deploy Cloud Functions v2
-firebase deploy --only functions
+# Runs the tests, then asks for the project ID before deploying.
+# Production also needs the main branch with everything committed.
+node scripts/deploy.js staging firestore:rules
+node scripts/deploy.js staging functions
 
 # Build Android APK / App Bundle
 flutter build appbundle --release

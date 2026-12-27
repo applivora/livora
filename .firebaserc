@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "application-livora"
+    "staging": "application-livora"
   },
   "targets": {},
   "etags": {}

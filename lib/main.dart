@@ -1,5 +1,5 @@
 import 'package:buddy/screens/details/service_details.dart';
-import 'package:buddy/firebase_options.dart';
+import 'package:buddy/config/environment.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -36,9 +36,7 @@ final RouteObserver<ModalRoute<void>> routeObserver =
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (Firebase.apps.isEmpty) {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    await Firebase.initializeApp(options: AppEnvironment.firebaseOptions);
   }
   debugPrint('Handling a background message: ${message.messageId}');
   // Message data logged only in debug mode
@@ -49,11 +47,12 @@ void main() async {
   // Hide system navigation and status bars at app startup
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
+  // Outside the try below: a wrong environment must stop the app
+  final firebaseOptions = AppEnvironment.firebaseOptions;
+
   try {
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+      await Firebase.initializeApp(options: firebaseOptions);
       debugPrint('Firebase initialized successfully');
     }
 

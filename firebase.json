@@ -1,13 +1,22 @@
 {
   "firestore": {
     "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "indexes": "firestore.indexes.json",
+    "predeploy": [
+      "node scripts/deploy.js --check"
+    ]
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "storage.rules",
+    "predeploy": [
+      "node scripts/deploy.js --check"
+    ]
   },
   "database": {
-    "rules": "database.rules.json"
+    "rules": "database.rules.json",
+    "predeploy": [
+      "node scripts/deploy.js --check"
+    ]
   },
   "flutter": {
     "platforms": {
@@ -43,7 +52,9 @@
         "firebase-debug.*.log",
         "*.local"
       ],
-      "predeploy": []
+      "predeploy": [
+        "node scripts/deploy.js --check"
+      ]
     }
   ]
 }

@@ -8,9 +8,8 @@ const { onCall } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 
 const admin = require("firebase-admin");
-admin.initializeApp({
-  databaseURL: process.env.FIREBASE_DATABASE_URL || "https://application-livora-default-rtdb.firebaseio.com",
-});
+const { readEnvironment } = require("./environment");
+admin.initializeApp({ databaseURL: readEnvironment().databaseURL });
 
 const db = admin.firestore();
 const messaging = admin.messaging();

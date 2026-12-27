@@ -7,6 +7,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const { readEnvironment } = require("./environment");
 
 const LISTINGS = ["listings", "room_listings", "hostel_listings", "service_listings", "roomRequests"];
 
@@ -99,12 +100,10 @@ exports.deleteAccount = onCall(
       throw new HttpsError("invalid-argument", "Deletion was not confirmed.");
     }
     try {
-      const config = JSON.parse(process.env.FIREBASE_CONFIG || "{}");
       const result = await deleteUserData(request.auth.uid, {
         db: admin.firestore(),
         rtdb: admin.database(),
-        bucket: admin.storage().bucket(
-          config.storageBucket || "application-livora.firebasestorage.app"),
+        bucket: admin.storage().bucket(readEnvironment().storageBucket),
         auth: admin.auth(),
       });
       logger.info("Account deleted", result);

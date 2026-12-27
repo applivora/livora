@@ -10,14 +10,16 @@ Configured in `functions/.env` or set via Firebase CLI (`firebase functions:secr
 
 | Variable Name | Required | Default Value | Example Value | Purpose & Security Considerations |
 | :--- | :--- | :--- | :--- | :--- |
-| `FIREBASE_DATABASE_URL` | Yes | `https://application-livora-default-rtdb.firebaseio.com` | Same as default | Firebase Realtime Database instance URL. Used by Cloud Admin SDK for chat & presence operations. |
-| `RAZORPAY_KEY_ID` | Yes | None | `rzp_test_1DP533bg5aB26c` | Public Razorpay key id. Stored as a Functions **string param / `.env`** (`defineString`), not Secret Manager. |
+| `FIREBASE_DATABASE_URL` | Yes | Taken from the running project | `https://<project>-default-rtdb.firebaseio.com` | Firebase Realtime Database instance URL. Used by Cloud Admin SDK for chat & presence operations. |
+| `RAZORPAY_KEY_ID` | Yes | None | `rzp_test_xxxxxxxx` | Public Razorpay key id. Stored as a Functions **string param / `.env`** (`defineString`), not Secret Manager. |
 | `RAZORPAY_KEY_SECRET` | Yes | None | `84c98a58a74e50d...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Private key for order generation and signature verification. |
 | `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `whsec_9876543210abc...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). HMAC secret for `handleRazorpayWebhookV2`. |
 
 ---
 
 ## 2. Frontend Configuration Variables (Flutter App)
+
+`APP_ENV` chooses the Firebase project (`lib/config/environment.dart`). It defaults to `staging`; `production` works in release builds only.
 
 Configured via Dart environment defines (`--dart-define`) or `lib/config/env_config.dart`.
 
@@ -36,7 +38,7 @@ Configured via Dart environment defines (`--dart-define`) or `lib/config/env_con
 
 - **Android**: `android/app/google-services.json` (Firebase configuration object containing API keys, project IDs, and OAuth client IDs).
 - **iOS**: `ios/Runner/GoogleService-Info.plist` (Apple Firebase configuration dictionary).
-- **Firebase CLI Target**: Specified in `.firebaserc` (`"default": "application-livora"`).
+- **Firebase CLI Target**: Aliases in `.firebaserc`. There is no default project; deploy with `node scripts/deploy.js <environment> <what>`.
 
 ---
 

@@ -1,27 +1,9 @@
 const admin = require("firebase-admin");
 const logger = require("firebase-functions/logger");
+const { readEnvironment } = require("./environment");
 const { onCall } = require("firebase-functions/v2/https");
 
 const db = admin.firestore();
-
-/**
- * Resolve default storage bucket name.
- * @return {string}
- */
-function getBucketName() {
-  if (process.env.GCLOUD_STORAGE_BUCKET) {
-    return process.env.GCLOUD_STORAGE_BUCKET;
-  }
-  if (process.env.FIREBASE_CONFIG) {
-    try {
-      const cfg = JSON.parse(process.env.FIREBASE_CONFIG);
-      if (cfg.storageBucket) return cfg.storageBucket;
-    } catch (_) {
-      // ignore
-    }
-  }
-  return "application-livora.appspot.com";
-}
 
 /**
  * Build and upload homepage Firestore bundle to GCS.
@@ -30,7 +12,7 @@ function getBucketName() {
  */
 async function generateHomepageBundleNow(meta = {}) {
   const bundleId = meta.bundleId || `homepage_${Date.now()}`;
-  const bucket = admin.storage().bucket(getBucketName());
+  const bucket = admin.storage().bucket(readEnvironment().storageBucket);
   const bundle = db.bundle(bundleId);
 
   const roomsQuery = db.collection("listings")

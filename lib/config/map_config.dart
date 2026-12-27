@@ -8,12 +8,12 @@ class MapConfig {
   );
 
   /// MapTiler vector map style URL (Streets v2)
-  static String get mapTilerStyleUrl {
-    if (mapTilerApiKey.trim().isNotEmpty) {
-      return 'https://api.maptiler.com/maps/streets-v2/style.json?key=AJDme3VuoI9RvjbEYNwIy';
-    }
-    return '';
-  }
+  static String get mapTilerStyleUrl => styleUrlFor(mapTilerApiKey);
+
+  static String styleUrlFor(String key) =>
+      key.trim().isEmpty
+          ? ''
+          : 'https://api.maptiler.com/maps/streets-v2/style.json?key=${key.trim()}';
 
   /// Default center coordinates (Pune, India)
   static const double defaultLatitude = 18.5204;

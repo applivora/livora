@@ -5,11 +5,13 @@
  * Dry run (default):  node scripts/migrate_id_documents.js
  * Apply:              node scripts/migrate_id_documents.js --apply
  *
- * Needs GOOGLE_APPLICATION_CREDENTIALS for the project.
+ * Needs GCLOUD_PROJECT and GOOGLE_APPLICATION_CREDENTIALS for the project.
  */
 const admin = require("firebase-admin");
 
-admin.initializeApp({ projectId: "application-livora" });
+const projectId = process.env.GCLOUD_PROJECT;
+if (!projectId) throw new Error("Set GCLOUD_PROJECT to the project to migrate.");
+admin.initializeApp({ projectId });
 
 (async () => {
   const apply = process.argv.includes("--apply");

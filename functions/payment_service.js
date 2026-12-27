@@ -31,7 +31,7 @@ const RAZORPAY_KEY_ID = defineString("RAZORPAY_KEY_ID");
 const RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
 const RAZORPAY_WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
 
-// Safe helper to resolve Razorpay Key ID (defineString param or process.env or test fallback)
+// Safe helper to resolve Razorpay Key ID (defineString param or process.env)
 function getRazorpayKeyId() {
     try {
         if (typeof RAZORPAY_KEY_ID.value === "function") {
@@ -39,7 +39,7 @@ function getRazorpayKeyId() {
             if (val) return val;
         }
     } catch (_) {}
-    return process.env.RAZORPAY_KEY_ID || "rzp_test_TZXwTxTR6YC58u";
+    return process.env.RAZORPAY_KEY_ID || "";
 }
 
 // Safe helper to resolve Razorpay Key Secret (defineSecret param or process.env)
@@ -401,12 +401,6 @@ exports.createPaymentOrder = onCall({
                 `Payment configuration missing on server (${missing.join(", ")} not set). Please set the secrets via Firebase CLI or Cloud Secret Manager.`
             );
         }
-
-        logger.info("Initializing Razorpay client", {
-            keyId: key_id,
-            secretLength: key_secret.length,
-            secretMasked: key_secret.substring(0, 4) + "..." + key_secret.substring(key_secret.length - 3),
-        });
 
         const razorpay = new Razorpay({ key_id, key_secret });
 
