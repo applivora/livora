@@ -11,6 +11,7 @@ import 'package:buddy/models/onboarding_draft.dart';
 import 'package:buddy/services/membership_service.dart';
 import 'package:buddy/services/monetization_resolver.dart';
 import 'package:buddy/services/recently_viewed.dart';
+import 'package:buddy/services/saved_listings.dart';
 import 'package:buddy/widgets/common/full_screen_image_gallery.dart';
 import 'package:buddy/widgets/common/listing_bottom_action_bar.dart';
 import 'package:buddy/widgets/listing/listing_detail_body.dart';
@@ -77,8 +78,6 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   bool _collapsed = false;
   String? _problem;
   bool _canRetry = false;
-  bool _saved = false;
-  int _photo = 0;
 
   String? get _me => FirebaseAuth.instance.currentUser?.uid;
   bool get _isPerson => widget.category == 'flatmate';
@@ -93,13 +92,15 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       _load();
     }
     _scroll.addListener(() {
-      final collapsed = _scroll.offset > (_isPerson ? 170 : _photoHeight - 60);
+      final collapsed = _scroll.offset > (_isPerson ? 210 : _photoHeight - 80);
       if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
     });
-    if (!widget.preview && widget.bookmarkField != null) _loadSaved();
+    if (!widget.preview && widget.bookmarkField != null) {
+      SavedListings.start();
+    }
   }
 
-  double get _photoHeight => _view?.photos.isEmpty ?? true ? 180 : 300;
+  double get _photoHeight => _view?.photos.isEmpty ?? true ? 220 : 372;
 
   void _use(Map<String, dynamic> data) {
     _data = data;
@@ -154,38 +155,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     }
   }
 
-  DocumentReference<Map<String, dynamic>>? get _user =>
-      _me == null
-          ? null
-          : FirebaseFirestore.instance.collection('users').doc(_me);
-
-  Future<void> _loadSaved() async {
-    try {
-      final data = (await _user?.get())?.data();
-      final saved = data?[widget.bookmarkField];
-      if (mounted && saved is List) {
-        setState(() => _saved = saved.contains(widget.listingId));
-      }
-    } catch (e) {
-      debugPrint('Could not read saved listings: $e');
-    }
-  }
-
   Future<void> _toggleSaved() async {
     HapticFeedback.lightImpact();
-    final save = !_saved;
-    setState(() => _saved = save);
     try {
-      await _user?.set({
-        widget.bookmarkField!:
-            save
-                ? FieldValue.arrayUnion([widget.listingId])
-                : FieldValue.arrayRemove([widget.listingId]),
-      }, SetOptions(merge: true));
-      _say(save ? 'Saved to your wishlist' : 'Removed from your wishlist');
+      await SavedListings.toggle(widget.category, widget.listingId);
     } catch (e) {
       debugPrint('Could not update wishlist: $e');
-      if (mounted) setState(() => _saved = !save);
       _say('Could not update your wishlist. Try again.');
     }
   }
@@ -267,12 +242,22 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     final mine = view.ownerId.isNotEmpty && view.ownerId == _me;
     return Scaffold(
       backgroundColor: t.bg,
+      extendBodyBehindAppBar: _isPerson,
+      appBar: _isPerson ? _personBar(view) : null,
       body: CustomScrollView(
         controller: _scroll,
         slivers: [
-          _appBar(view),
+          if (_isPerson)
+            SliverToBoxAdapter(child: PersonHero(data: _data, view: view))
+          else
+            _photoBar(view),
           SliverPadding(
-            padding: const EdgeInsets.all(LivoraTokens.space16),
+            padding: const EdgeInsets.fromLTRB(
+              LivoraTokens.space16,
+              0,
+              LivoraTokens.space16,
+              LivoraTokens.space32,
+            ),
             sliver: SliverList.list(
               children: [
                 if (widget.preview)
@@ -293,14 +278,25 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
                   onSharing: (id) => setState(() => _sharing = id),
                   onMap: widget.preview ? null : () => _openMap(view),
                   extra: widget.extra?.call(view),
+                  more: [
+                    if (!widget.preview) _similar(view),
+                    if (widget.showAd &&
+                        !widget.preview &&
+                        MonetizationResolver().shouldShowAds)
+                      const Padding(
+                        padding: EdgeInsets.only(top: LivoraTokens.space24),
+                        child: PropertyDetailsAdCard(),
+                      ),
+                  ],
+                  onReport:
+                      widget.preview || mine || widget.listingId.isEmpty
+                          ? null
+                          : () => showReportDialog(
+                            context,
+                            'listing',
+                            widget.listingId,
+                          ),
                 ),
-                if (!widget.preview) _similar(view),
-                if (widget.showAd &&
-                    !widget.preview &&
-                    MonetizationResolver().shouldShowAds) ...[
-                  const SizedBox(height: LivoraTokens.space24),
-                  const PropertyDetailsAdCard(),
-                ],
               ],
             ),
           ),
@@ -348,142 +344,160 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     );
   }
 
-  Widget _appBar(ListingView view) {
+  /// Buttons on glass, one pill per side.
+  Widget _glass(List<(IconData, String, VoidCallback, bool)> buttons) {
     final t = context.tokens;
-    final photos = _isPerson ? const <String>[] : view.photos;
-    Widget round(IconData icon, String label, VoidCallback onPressed) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Center(
-            child: IconButton(
-              icon: Icon(icon),
-              tooltip: label,
-              onPressed: onPressed,
-              style: IconButton.styleFrom(
-                backgroundColor: t.surface.withValues(alpha: 0.9),
-                foregroundColor: t.textPrimary,
-                fixedSize: const Size.square(44),
-                minimumSize: const Size.square(44),
-                padding: EdgeInsets.zero,
+    return Center(
+      child: Material(
+        color: t.surface.withValues(alpha: 0.8),
+        clipBehavior: Clip.antiAlias,
+        shape: const StadiumBorder(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (icon, label, onPressed, on) in buttons)
+              IconButton(
+                icon: Icon(icon, size: 22),
+                tooltip: label,
+                onPressed: onPressed,
+                style: IconButton.styleFrom(
+                  foregroundColor: on ? t.primaryText : t.textPrimary,
+                  fixedSize: const Size.square(44),
+                  minimumSize: const Size.square(44),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
               ),
-            ),
-          ),
-        );
-    return SliverAppBar(
-      pinned: true,
-      expandedHeight: _isPerson ? null : _photoHeight,
-      title: AnimatedOpacity(
-        opacity: _collapsed ? 1 : 0,
-        duration: context.motion(LivoraTokens.tapMotion),
-        child: ExcludeSemantics(
-          excluding: !_collapsed,
-          child: Text(
-            view.title,
-            style: t.heading,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          ],
         ),
       ),
-      backgroundColor: t.bg,
-      foregroundColor: t.textPrimary,
-      automaticallyImplyLeading: false,
-      leading: round(
-        Icons.arrow_back,
-        'Back',
-        () => Navigator.maybePop(context),
+    );
+  }
+
+  Widget _back() => _glass([
+    (
+      Icons.arrow_back_ios_new,
+      'Back',
+      () => Navigator.maybePop(context),
+      false,
+    ),
+  ]);
+
+  Widget _barTitle(ListingView view) => AnimatedOpacity(
+    opacity: _collapsed ? 1 : 0,
+    duration: context.motion(LivoraTokens.tapMotion),
+    child: ExcludeSemantics(
+      child: Text(
+        view.title,
+        style: context.tokens.heading,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
+    ),
+  );
+
+  /// A hairline under the bar once the page has scrolled beneath it.
+  Border? get _barLine =>
+      _collapsed
+          ? Border(bottom: BorderSide(color: context.tokens.border, width: 0.5))
+          : null;
+
+  PreferredSizeWidget _personBar(ListingView view) => AppBar(
+    backgroundColor: context.tokens.bg.withValues(alpha: _collapsed ? 0.94 : 0),
+    shape: _barLine,
+    scrolledUnderElevation: 0,
+    surfaceTintColor: Colors.transparent,
+    automaticallyImplyLeading: false,
+    centerTitle: true,
+    leadingWidth: 68,
+    leading: _back(),
+    title: _barTitle(view),
+    actions: const [SizedBox(width: 68)], // Keeps the title centred
+  );
+
+  Widget _photoBar(ListingView view) {
+    final t = context.tokens;
+    return SliverAppBar(
+      pinned: true,
+      expandedHeight: _photoHeight,
+      shape: _barLine,
+      backgroundColor: t.bg,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      automaticallyImplyLeading: false,
+      centerTitle: true,
+      leadingWidth: 68,
+      leading: _back(),
+      title: _barTitle(view),
       actions:
           widget.preview
               ? null
               : [
-                if (widget.bookmarkField != null)
-                  round(
-                    _saved ? Icons.bookmark : Icons.bookmark_border,
-                    _saved ? 'Remove from wishlist' : 'Save to wishlist',
-                    _toggleSaved,
-                  ),
-                if (!_isPerson)
-                  round(
-                    Icons.share_outlined,
-                    'Share',
-                    () => shareListing(view),
-                  ),
-                if (widget.listingId.isNotEmpty)
-                  round(
-                    Icons.flag_outlined,
-                    'Report',
-                    () =>
-                        showReportDialog(context, 'listing', widget.listingId),
-                  ),
+                ValueListenableBuilder(
+                  valueListenable: SavedListings.ids,
+                  builder: (context, _, __) {
+                    final saved = SavedListings.has(widget.listingId);
+                    return _glass([
+                      if (widget.bookmarkField != null)
+                        (
+                          saved ? Icons.bookmark : Icons.bookmark_border,
+                          saved ? 'Remove from wishlist' : 'Save to wishlist',
+                          _toggleSaved,
+                          saved,
+                        ),
+                      (
+                        Icons.ios_share,
+                        'Share',
+                        () => shareListing(view),
+                        false,
+                      ),
+                    ]);
+                  },
+                ),
+                const SizedBox(width: LivoraTokens.space12),
               ],
-      flexibleSpace:
-          _isPerson
-              ? null
-              : photos.isEmpty
-              ? FlexibleSpaceBar(
-                background: ListingPhoto(url: null, category: widget.category),
-              )
-              : FlexibleSpaceBar(
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PageView.builder(
-                      itemCount: photos.length,
-                      onPageChanged: (i) => setState(() => _photo = i),
-                      itemBuilder:
-                          (context, i) => Semantics(
-                            image: true,
-                            button: true,
-                            label: 'Photo ${i + 1} of ${photos.length}',
-                            child: GestureDetector(
-                              onTap:
-                                  () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder:
-                                          (_) => FullScreenImageGallery(
-                                            images: photos,
-                                            initialIndex: i,
-                                          ),
-                                    ),
-                                  ),
-                              child: ListingPhoto(
-                                url: photos[i],
-                                category: widget.category,
-                                cacheWidth: 1200,
-                              ),
-                            ),
+      flexibleSpace: FlexibleSpaceBar(
+        collapseMode: CollapseMode.pin,
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            PhotoSwiper(
+              photos: view.photos,
+              category: widget.category,
+              cacheWidth: 1200,
+              dotsBottom: 40,
+              onTap:
+                  (i) => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder:
+                          (_) => FullScreenImageGallery(
+                            images: view.photos,
+                            initialIndex: i,
                           ),
                     ),
-                    if (photos.length > 1)
-                      Positioned(
-                        right: LivoraTokens.space16,
-                        bottom: LivoraTokens.space16,
-                        child: ExcludeSemantics(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: t.surface.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(
-                                LivoraTokens.radiusPill,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: LivoraTokens.space12,
-                                vertical: LivoraTokens.space4,
-                              ),
-                              child: Text(
-                                '${_photo + 1} / ${photos.length}',
-                                style: t.label.copyWith(color: t.textPrimary),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
+            ),
+            // The page slides over the photo with rounded corners
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: -1,
+              height: 28,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: t.bg,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                  ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

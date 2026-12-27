@@ -14,8 +14,8 @@ class CategoryStyle {
   static const room = CategoryStyle(
     Icons.bed_outlined,
     'Rooms',
-    Color(0xFF2563D9),
-    Color(0xFF7FB0FF),
+    Color(0xFF1F5ACB),
+    Color(0xFF5B9BFF),
   );
   static const hostel = CategoryStyle(
     Icons.apartment_outlined,
@@ -32,7 +32,7 @@ class CategoryStyle {
   static const flatmate = CategoryStyle(
     Icons.people_alt_outlined,
     'Flatmates',
-    Color(0xFFB5431F),
+    Color(0xFFA93D1B),
     Color(0xFFFF9A7B),
   );
 

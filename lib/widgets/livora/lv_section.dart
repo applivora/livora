@@ -70,7 +70,6 @@ class LvCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LivoraTokens.radiusCard),
-        side: BorderSide(color: t.border),
       ),
       child: InkWell(
         onTap: onTap,
@@ -111,18 +110,28 @@ class LvRoundButton extends StatelessWidget {
   final String label;
   final VoidCallback onPressed;
 
+  /// Shown in a small dot, such as filters in use.
+  final int count;
+
   const LvRoundButton({
     super.key,
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.count = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return IconButton(
-      icon: Icon(icon, size: 22),
+      icon: Badge(
+        isLabelVisible: count > 0,
+        label: Text('$count'),
+        backgroundColor: t.primaryFill,
+        textColor: t.onPrimary,
+        child: Icon(icon, size: 22),
+      ),
       tooltip: label,
       onPressed: onPressed,
       style: IconButton.styleFrom(
@@ -131,7 +140,6 @@ class LvRoundButton extends StatelessWidget {
         padding: EdgeInsets.zero,
         backgroundColor: t.surface,
         foregroundColor: t.textPrimary,
-        side: BorderSide(color: t.border),
         shape: const CircleBorder(),
       ),
     );
@@ -185,6 +193,96 @@ class LvTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Two to four choices in one pill, with a thumb that slides to the chosen one.
+class LvSegments extends StatelessWidget {
+  final Map<String, String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  const LvSegments({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final keys = options.keys.toList();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final at =
+        keys.length < 2 ? 0.0 : keys.indexOf(selected) / (keys.length - 1);
+    return Container(
+      height: LivoraTokens.minTouch,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: t.border.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(LivoraTokens.radiusPill),
+      ),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: context.motion(LivoraTokens.pageMotion),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment(at * 2 - 1, 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / keys.length,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color:
+                      dark
+                          ? Color.lerp(t.border, t.textSecondary, 0.35)
+                          : t.surface,
+                  borderRadius: BorderRadius.circular(LivoraTokens.radiusPill),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final key in keys)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: key == selected,
+                    inMutuallyExclusiveGroup: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(key),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LivoraTokens.space8,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              options[key]!,
+                              style: t.label.copyWith(
+                                fontSize: 14,
+                                color: t.textPrimary,
+                                fontWeight:
+                                    key == selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

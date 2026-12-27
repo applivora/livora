@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/config/livora_tokens.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/services/verification_service.dart';
 
@@ -84,26 +85,17 @@ class VerificationBadge extends StatelessWidget {
     Widget badge = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: EdgeInsets.all(size * 0.15),
-          decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withOpacity(0.18),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.verified_rounded,
-            size: size,
-            color: const Color(0xFF10B981),
-          ),
+        Icon(
+          Icons.verified,
+          size: size,
+          color: context.tokens.primaryText,
         ),
         if (showLabel) ...[
           const SizedBox(width: 4),
-          const Text(
+          Text(
             'Verified',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF10B981),
+            style: context.tokens.label.copyWith(
+              color: context.tokens.primaryText,
             ),
           ),
         ],

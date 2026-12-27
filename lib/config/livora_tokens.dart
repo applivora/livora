@@ -32,14 +32,14 @@ class LivoraTokens extends ThemeExtension<LivoraTokens> {
   });
 
   static const dark = LivoraTokens(
-    bg: Color(0xFF121317),
-    surface: Color(0xFF1C1E24),
-    border: Color(0xFF363A45),
-    textPrimary: Color(0xFFF4F5F7),
-    textSecondary: Color(0xFFA9AFBC),
-    primaryFill: Color(0xFF2563D9),
+    bg: Color(0xFF000000),
+    surface: Color(0xFF1C1C1E),
+    border: Color(0xFF3A3A3D),
+    textPrimary: Color(0xFFFFFFFF),
+    textSecondary: Color(0xFFA1A1A8),
+    primaryFill: Color(0xFF2A6FE6),
     onPrimary: Color(0xFFFFFFFF),
-    primaryText: Color(0xFF7FB0FF),
+    primaryText: Color(0xFF5B9BFF),
     vibe: Color(0xFFFF9A7B),
     onVibe: Color(0xFF14161B),
     success: Color(0xFF5DD39E),
@@ -47,17 +47,17 @@ class LivoraTokens extends ThemeExtension<LivoraTokens> {
   );
 
   static const light = LivoraTokens(
-    bg: Color(0xFFF6F7F9),
+    bg: Color(0xFFF2F2F7),
     surface: Color(0xFFFFFFFF),
     border: Color(0xFFD5D9E0),
     textPrimary: Color(0xFF14161B),
     textSecondary: Color(0xFF5B6472),
-    primaryFill: Color(0xFF2563D9),
+    primaryFill: Color(0xFF1F5ACB),
     onPrimary: Color(0xFFFFFFFF),
-    primaryText: Color(0xFF2563D9),
-    vibe: Color(0xFFB5431F),
+    primaryText: Color(0xFF1F5ACB),
+    vibe: Color(0xFFA93D1B),
     onVibe: Color(0xFFFFFFFF),
-    success: Color(0xFF1B7F4F),
+    success: Color(0xFF187648),
     danger: Color(0xFFC0342B),
   );
 
@@ -71,7 +71,8 @@ class LivoraTokens extends ThemeExtension<LivoraTokens> {
 
   // Radius
   static const double radiusInput = 12;
-  static const double radiusCard = 16;
+  static const double radiusCard = 20;
+  static const double radiusListing = 24;
   static const double radiusSheet = 24;
   static const double radiusPill = 999;
 
@@ -79,6 +80,13 @@ class LivoraTokens extends ThemeExtension<LivoraTokens> {
   static const Duration tapMotion = Duration(milliseconds: 150);
   static const Duration pageMotion = Duration(milliseconds: 250);
 
+  TextStyle get largeTitle => TextStyle(
+    fontSize: 34,
+    fontWeight: FontWeight.w700,
+    color: textPrimary,
+    height: 1.25,
+    letterSpacing: -0.6,
+  );
   TextStyle get display => TextStyle(
     fontSize: 28,
     fontWeight: FontWeight.w700,
@@ -97,13 +105,13 @@ class LivoraTokens extends ThemeExtension<LivoraTokens> {
     color: textPrimary,
     height: 1.25,
   );
-  TextStyle get heading => TextStyle(
-    fontSize: 17,
-    fontWeight: FontWeight.w600,
-    color: textPrimary,
-  );
+  TextStyle get heading =>
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: textPrimary);
+  TextStyle get row => TextStyle(fontSize: 16, color: textPrimary, height: 1.3);
   TextStyle get body =>
       TextStyle(fontSize: 15, color: textPrimary, height: 1.4);
+  TextStyle get caption =>
+      TextStyle(fontSize: 12, color: textSecondary, height: 1.35);
   TextStyle get label => TextStyle(
     fontSize: 13,
     fontWeight: FontWeight.w500,

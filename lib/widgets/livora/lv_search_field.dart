@@ -35,14 +35,14 @@ class LvSearchField extends StatelessWidget {
             );
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(LivoraTokens.radiusPill),
-      borderSide: BorderSide(color: t.border),
+      borderSide: BorderSide.none,
     );
     if (onTap != null) {
       return Semantics(
         button: true,
         child: Material(
           color: t.surface,
-          shape: StadiumBorder(side: BorderSide(color: t.border)),
+          shape: const StadiumBorder(),
           child: InkWell(
             onTap: onTap,
             customBorder: const StadiumBorder(),

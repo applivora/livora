@@ -197,7 +197,10 @@ ListingView _room(Map<String, dynamic> d) {
           ('Guests', d['guestsPolicy']),
         ]),
       ),
-      DetailSection('What it has', chips: amenitiesOf(d['facilities']).toList()),
+      DetailSection(
+        'What it has',
+        chips: amenitiesOf(d['facilities']).toList(),
+      ),
       DetailSection('Description', text: _s(d['description'])),
     ],
     ownerId: _owner(d),
@@ -226,7 +229,8 @@ ListingView _hostel(Map<String, dynamic> d) {
     for (final s in sharingTypes)
       if (offered.contains(s.roomTypeKey) || prices[s.id] != null) s,
   ];
-  final address = _s(d['address']).isEmpty ? _s(d['location']) : _s(d['address']);
+  final address =
+      _s(d['address']).isEmpty ? _s(d['location']) : _s(d['address']);
   final meals = _s(d['foodType']);
   return ListingView(
     title: _s(d['title'] ?? d['hostelName']),
@@ -235,7 +239,8 @@ ListingView _hostel(Map<String, dynamic> d) {
     price: from == null ? null : 'From ${rupees(from)} per month',
     tags: [
       if (_s(d['hostelType']).isNotEmpty) _s(d['hostelType']),
-      if (_s(d['hostelFor']).isNotEmpty) 'For ${_gender(d['hostelFor']).toLowerCase()}',
+      if (_s(d['hostelFor']).isNotEmpty)
+        'For ${_gender(d['hostelFor']).toLowerCase()}',
       if (meals == 'Veg' || meals == 'Both') 'Meals',
     ],
     availability: _availability(d['availableFromDate']),
@@ -279,7 +284,10 @@ ListingView _hostel(Map<String, dynamic> d) {
           ('Landmark', d['landmark']),
         ]),
       ),
-      DetailSection('What it has', chips: amenitiesOf(d['facilities']).toList()),
+      DetailSection(
+        'What it has',
+        chips: amenitiesOf(d['facilities']).toList(),
+      ),
       DetailSection('Description', text: _s(d['description'])),
       DetailSection('Offers', text: _s(d['offers'])),
       DetailSection('Special features', text: _s(d['specialFeatures'])),
@@ -378,9 +386,11 @@ ListingView _service(Map<String, dynamic> d) {
           (
             'Meals',
             meals is Map
-                ? ['Breakfast', 'Lunch', 'Dinner']
-                    .where((m) => meals[m] == true)
-                    .join(', ')
+                ? [
+                  'Breakfast',
+                  'Lunch',
+                  'Dinner',
+                ].where((m) => meals[m] == true).join(', ')
                 : '',
           ),
           ('Cuisine', d['cuisineType']),
@@ -478,4 +488,154 @@ ListingView _flatmate(Map<String, dynamic> d) {
     lat: _coordinate(d['latitude']),
     lng: _coordinate(d['longitude']),
   );
+}
+
+const _shortMonths = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', //
+  'Nov', 'Dec',
+];
+
+/// "Now" for a date that has passed, else "31 Dec".
+String _day(DateTime date, DateTime now) =>
+    date.isAfter(now) ? '${date.day} ${_shortMonths[date.month - 1]}' : 'Now';
+
+String _budget(Map<String, dynamic> d) {
+  final min = asNumber(d['budgetMin'] ?? d['rent'] ?? d['budget']);
+  final max = asNumber(d['budgetMax']);
+  if (min == null) return '';
+  if (max == null || max <= min) return rupees(min);
+  String k(num v) => '${(v / 1000).toStringAsFixed(1).replaceAll('.0', '')}k';
+  return min < 1000 ? rupees(max) : '₹${k(min)}–${k(max)}';
+}
+
+/// The short facts under a card, always the same ones per kind of listing so
+/// cards can be compared. An empty value means the listing does not say.
+List<(String, String)> factsOf(
+  String category,
+  Map<String, dynamic> d, {
+  DateTime? now,
+}) {
+  final at = now ?? DateTime.now();
+  final from = asDate(d['availableFromDate']);
+  final available = from == null ? '' : _day(from, at);
+  switch (category) {
+    case 'hostel':
+      final prices = d['sharingPrices'] is Map ? d['sharingPrices'] as Map : {};
+      final types = d['roomTypes'];
+      final beds = [
+        for (final (i, s) in sharingTypes.indexed)
+          if (prices[s.id] != null ||
+              (types is Map && types[s.roomTypeKey] == true) ||
+              (types is List && types.contains(s.roomTypeKey)))
+            i == 3 ? '4+' : '${i + 1}',
+      ];
+      final meals = _s(d['foodType']);
+      return [
+        ('For', _gender(d['hostelFor'])),
+        ('Sharing', beds.join(', ')),
+        (
+          'Meals',
+          meals.isEmpty
+              ? ''
+              : meals == 'Not Provided'
+              ? 'No'
+              : 'Yes',
+        ),
+        ('Available from', available),
+      ];
+    case 'service':
+      // The type and whether it is open now are shown beside the name
+      return [
+        ('Opens', _s(d['openingTime'])),
+        ('Closes', _s(d['closingTime'])),
+        ('Weekly off', _s(d['offDay'])),
+        ...switch (_s(d['serviceType'])) {
+          'Mess' => [('Food', _s(d['foodType']))],
+          'Library' => [('Seats', _seats(d))],
+          'Café' || 'Cafe' => [('Cuisine', _s(d['cuisineType']))],
+          _ => const <(String, String)>[],
+        },
+      ];
+    case 'flatmate':
+      final date = asDate(d['moveInDate']);
+      return [
+        ('Budget', _budget(d)),
+        (
+          'Move-in',
+          switch (d['moveIn']) {
+            'now' => 'Now',
+            'browsing' => 'Flexible',
+            _ =>
+              moveInLabels[d['moveIn']] ?? (date == null ? '' : _day(date, at)),
+          },
+        ),
+        ('Room', _s(d['roomType']).replaceAll(' Room', '')),
+        ('Prefers', _gender(d['preferredFlatmateGender'])),
+      ];
+    default:
+      final wanted = _gender(d['lookingFor']);
+      return [
+        ('Room', _s(d['roomType']).replaceAll(' Room', '')),
+        ('Flat', _s(d['flatSize'])),
+        ('Open to', wanted.isEmpty ? _gender(d['genderComposition']) : wanted),
+        ('Available from', available),
+      ];
+  }
+}
+
+String _seats(Map<String, dynamic> d) {
+  final seats = asNumber(d['seatingCapacity']) ?? 0;
+  return seats > 0 ? '${seats.round()}' : '';
+}
+
+/// What kind of business a PG or service is, such as "PG" or "Laundry".
+String businessType(String category, Map<String, dynamic> d) {
+  if (category == 'hostel') return _s(d['hostelType']);
+  final other = _s(d['serviceTypeOther']);
+  return other.isNotEmpty ? other : _s(d['serviceType']);
+}
+
+/// "PG for women", or only the part the listing says.
+String businessLine(String category, Map<String, dynamic> d) {
+  final type = businessType(category, d);
+  if (category != 'hostel') return type;
+  final who = _gender(d['hostelFor']).toLowerCase();
+  if (who.isEmpty) return type;
+  return '${type.isEmpty ? 'Stay' : type} for $who';
+}
+
+const weekDays = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', //
+  'Sunday',
+];
+
+/// Hours for each day from Monday, null on the weekly off. Null as a whole
+/// when the listing does not give both its hours and its weekly off.
+List<String?>? weekHours(Map<String, dynamic> d) {
+  final hours = serviceHours(d);
+  final off = _s(d['offDay']);
+  if (hours == null || (off != 'None' && !weekDays.contains(off))) return null;
+  return [for (final day in weekDays) day == off ? null : hours];
+}
+
+/// People living in a room and the most it takes, when the listing says both.
+({int living, int most})? spotsOf(Map<String, dynamic> d) {
+  final living = asNumber(d['currentFlatmates'])?.toInt();
+  final most = asNumber(d['maxFlatmates'])?.toInt();
+  if (living == null || most == null || living < 0 || most < living) {
+    return null;
+  }
+  return most == 0 ? null : (living: living, most: most);
+}
+
+/// When a place frees up or a person moves in, for sorting. Null is unknown.
+DateTime? soonest(String category, Map<String, dynamic> d, DateTime now) {
+  if (category != 'flatmate') return asDate(d['availableFromDate']);
+  return switch (d['moveIn']) {
+    'now' => now,
+    'this_month' => DateTime(now.year, now.month + 1, 0),
+    'next_month' => DateTime(now.year, now.month + 1, 1),
+    'browsing' => null,
+    _ => asDate(d['moveInDate']),
+  };
 }

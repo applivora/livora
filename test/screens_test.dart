@@ -116,7 +116,7 @@ void main() {
         'lifestyle': ['Early Bird'],
       },
     ),
-    'Right now',
+    'Now',
   );
   everyLook(
     'cards',

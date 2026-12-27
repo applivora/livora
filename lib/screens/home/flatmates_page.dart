@@ -1,11 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:buddy/config/livora_tokens.dart';
 import 'package:buddy/screens/home/home_nav.dart';
 import 'package:buddy/services/vibe_match_service.dart';
 import 'package:buddy/services/vibe_profile_service.dart';
 import 'package:buddy/widgets/listing/listing_browser.dart';
-import 'package:buddy/widgets/livora/lv_search_field.dart';
 import 'package:buddy/widgets/vibe/vibe_match_badge.dart';
 
 String ownerOf(Listing d) => '${d['userId'] ?? d['uid'] ?? ''}';
@@ -72,45 +70,24 @@ class _FlatmatesPageState extends State<FlatmatesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    bottom: false,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LivoraTokens.space16,
-            LivoraTokens.space12,
-            LivoraTokens.space16,
-            0,
-          ),
-          child: LvSearchField(
-            controller: widget.nav.flatmateSearch,
-            hint: 'Search by area or name',
-          ),
-        ),
-        Expanded(
-          child: ListingBrowser(
-            category: 'flatmate',
-            search: widget.nav.flatmateSearch,
-            criteria: widget.nav.criteria('flatmate'),
-            header: [if (_checked && _mine == null) const VibeInvite()],
-            compare:
-                _mine == null ? null : (a, b) => _score(b).compareTo(_score(a)),
-            badgeFor: (d) {
-              final mine = _mine;
-              final theirs = _vibeOf(d);
-              return mine == null || theirs == null
-                  ? null
-                  : VibeMatchBadge(mine: mine, theirs: theirs);
-            },
-            onLoaded: (people) {
-              _people = people;
-              _loadVibes();
-            },
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => ListingBrowser(
+    category: 'flatmate',
+    title: 'Flatmates',
+    hint: 'Name, area or interest',
+    search: widget.nav.flatmateSearch,
+    criteria: widget.nav.criteria('flatmate'),
+    header: [if (_checked && _mine == null) const VibeInvite()],
+    compare: _mine == null ? null : (a, b) => _score(b).compareTo(_score(a)),
+    badgeFor: (d) {
+      final mine = _mine;
+      final theirs = _vibeOf(d);
+      return mine == null || theirs == null
+          ? null
+          : VibeMatchBadge(mine: mine, theirs: theirs);
+    },
+    onLoaded: (people) {
+      _people = people;
+      _loadVibes();
+    },
   );
 }

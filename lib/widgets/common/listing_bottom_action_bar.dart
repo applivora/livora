@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:buddy/config/category_style.dart';
 import 'package:buddy/config/livora_tokens.dart';
 import 'package:buddy/services/user_repository.dart';
-import 'package:buddy/widgets/listing/listing_card.dart' show PriceText;
 import 'package:buddy/widgets/premium_plan_prompt_sheet.dart';
 import 'package:buddy/screens/chat/chat_screen.dart';
 
@@ -70,39 +69,45 @@ class ListingBottomActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final style = CategoryStyle.of(category);
+    final fill =
+        category == 'room' || category == 'flatmate'
+            ? t.primaryFill
+            : CategoryStyle.of(category).fill;
+    final cut = price?.indexOf(' per ') ?? -1;
+    final note = [
+      if (cut >= 0)
+        category == 'flatmate' ? 'monthly budget' : price!.substring(cut + 1),
+      if (priceNote != null) priceNote!,
+    ].join(' · ');
     final hasPhone = phone?.trim().isNotEmpty ?? false;
     final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
     // People call a mess or a plumber; they message about a home
     final callFirst = hasPhone && category == 'service';
 
     Widget main(IconData icon, String label, VoidCallback onPressed) =>
-        FilledButton.icon(
+        FilledButton(
           onPressed: onPressed,
-          icon: Icon(icon, size: 20),
-          label: Text(label),
           style: FilledButton.styleFrom(
-            backgroundColor: style.fill,
+            backgroundColor: fill,
             foregroundColor: t.onPrimary,
-            minimumSize: const Size(132, LivoraTokens.minTouch),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(LivoraTokens.radiusInput),
-            ),
+            minimumSize: const Size(0, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            shape: const StadiumBorder(),
+            textStyle: t.row.copyWith(fontWeight: FontWeight.w600),
           ),
+          child: Text(label),
         );
     Widget side(IconData icon, String label, VoidCallback onPressed) => Padding(
-      padding: const EdgeInsets.only(right: LivoraTokens.space8),
+      padding: const EdgeInsets.only(right: 10),
       child: IconButton(
         onPressed: onPressed,
-        icon: Icon(icon),
+        icon: Icon(icon, size: 22),
         tooltip: label,
         style: IconButton.styleFrom(
-          foregroundColor: style.accent(context),
-          fixedSize: const Size.square(LivoraTokens.minTouch),
-          side: BorderSide(color: t.border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LivoraTokens.radiusInput),
-          ),
+          backgroundColor: t.border.withValues(alpha: 0.7),
+          foregroundColor: t.textPrimary,
+          fixedSize: const Size.square(50),
+          shape: const CircleBorder(),
         ),
       ),
     );
@@ -125,12 +130,16 @@ class ListingBottomActionBar extends StatelessWidget {
               children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: PriceText(price!, style: t.section),
+                  child: Text(
+                    cut < 0 ? price! : price!.substring(0, cut),
+                    style: t.section,
+                    maxLines: 1,
+                  ),
                 ),
-                if (priceNote != null)
+                if (note.isNotEmpty)
                   Text(
-                    priceNote!,
-                    style: t.label,
+                    note,
+                    style: t.label.copyWith(fontWeight: FontWeight.w400),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
