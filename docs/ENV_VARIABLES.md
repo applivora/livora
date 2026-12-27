@@ -12,8 +12,9 @@ Configured in `functions/.env` or set via Firebase CLI (`firebase functions:secr
 | :--- | :--- | :--- | :--- | :--- |
 | `FIREBASE_DATABASE_URL` | Yes | Taken from the running project | `https://<project>-default-rtdb.firebaseio.com` | Firebase Realtime Database instance URL. Used by Cloud Admin SDK for chat & presence operations. |
 | `RAZORPAY_KEY_ID` | Yes | None | `rzp_test_xxxxxxxx` | Public Razorpay key id. Stored as a Functions **string param / `.env`** (`defineString`), not Secret Manager. |
-| `RAZORPAY_KEY_SECRET` | Yes | None | `84c98a58a74e50d...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Private key for order generation and signature verification. |
-| `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `whsec_9876543210abc...` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). HMAC secret for `handleRazorpayWebhookV2`. |
+| `RAZORPAY_KEY_SECRET` | Yes | None | `from the Razorpay dashboard` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Private key for order generation and signature verification. |
+| `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `chosen when creating the webhook` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). HMAC secret for `handleRazorpayWebhookV2`. |
+| `FREE_LISTING_PHONE_KEY` | Yes | None | 32 random bytes, different in each project | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Scrambles phone numbers that used their free listing. Never change it: every number could claim again. |
 
 ---
 
