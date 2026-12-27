@@ -17,4 +17,4 @@ function readEnvironment(env = process.env) {
   };
 }
 
-module.exports = { readEnvironment };
+module.exports = {readEnvironment};
