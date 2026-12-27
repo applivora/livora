@@ -2,13 +2,19 @@
   "rules": {
     "chat_rooms": {
       "$roomId": {
-        ".read": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid) || data.child('metadata/participants/' + auth.uid).exists() || data.child('participants/' + auth.uid).exists())",
-        ".write": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid) || data.child('metadata/participants/' + auth.uid).exists() || data.child('participants/' + auth.uid).exists())",
+        ".read": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
+        "participants": {
+          ".write": "auth != null && newData.exists() && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid)) && !root.child('suspended/' + auth.uid).exists() && (root.child('chat_access/' + $roomId).exists() || root.child('chat_rooms/' + $roomId + '/metadata').exists())",
+          "$uid": {
+            ".validate": "newData.isBoolean() && ($roomId.beginsWith($uid + '_') || $roomId.endsWith('_' + $uid))"
+          }
+        },
         "metadata": {
-          ".validate": "newData.hasChildren(['participants', 'lastMessage', 'lastMessageTime'])",
+          ".write": "auth != null && newData.exists() && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid)) && !root.child('suspended/' + auth.uid).exists() && (root.child('chat_access/' + $roomId).exists() || data.exists())",
+          ".validate": "newData.hasChildren(['participants', 'lastMessage', 'lastMessageTime', 'lastSenderId']) && newData.child('lastSenderId').val() === auth.uid",
           "participants": {
             "$uid": {
-              ".validate": "newData.isBoolean()"
+              ".validate": "newData.isBoolean() && ($roomId.beginsWith($uid + '_') || $roomId.endsWith('_' + $uid))"
             }
           }
         },
@@ -16,7 +22,14 @@
           "$partition": {
             ".validate": "$partition.matches(/^\\d{4}_\\d{2}$/)",
             "$messageId": {
-              ".validate": "newData.hasChildren(['senderId', 'content', 'timestamp']) && (newData.child('senderId').val() === auth.uid || (data.exists() && newData.child('senderId').val() === data.child('senderId').val() && newData.child('content').val() === data.child('content').val())) && newData.child('content').val().length <= 5000"
+              ".write": "auth != null && newData.exists() && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid)) && ((!data.exists() && newData.child('senderId').val() === auth.uid && !root.child('suspended/' + auth.uid).exists() && (root.child('chat_access/' + $roomId).exists() || root.child('chat_rooms/' + $roomId + '/metadata').exists())) || (data.exists() && data.child('receiverId').val() === auth.uid))",
+              ".validate": "newData.hasChildren(['senderId', 'content', 'timestamp']) && newData.child('content').isString() && newData.child('content').val().length <= 5000",
+              "isRead": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$field": {
+                ".validate": "!data.parent().exists() || newData.val() === data.val()"
+              }
             }
           }
         }
@@ -27,26 +40,20 @@
         ".read": "auth != null && auth.uid === $uid",
         ".indexOn": ["lastMessageTime"],
         "$roomId": {
-          ".write": "auth != null && ((auth.uid === $uid && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))) || $roomId === auth.uid + '_' + $uid || $roomId === $uid + '_' + auth.uid)",
+          ".write": "auth != null && ((auth.uid === $uid && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))) || (($roomId === auth.uid + '_' + $uid || $roomId === $uid + '_' + auth.uid) && newData.exists() && newData.child('lastSenderId').val() === auth.uid && !root.child('suspended/' + auth.uid).exists() && (root.child('chat_access/' + $roomId).exists() || root.child('chat_rooms/' + $roomId + '/metadata').exists())))",
           ".validate": "newData.hasChildren(['otherUserId', 'lastMessage', 'lastMessageTime']) && newData.child('lastMessage').isString() && newData.child('lastMessageTime').isNumber() && ($roomId === $uid + '_' + newData.child('otherUserId').val() || $roomId === newData.child('otherUserId').val() + '_' + $uid)"
         }
       }
     },
     "users": {
       "$userId": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.uid === $userId",
         ".write": "auth != null && auth.uid === $userId",
-        "fcmToken": {
-          ".validate": "newData.isString()"
-        },
         "online": {
           ".validate": "newData.isBoolean()"
         },
         "lastSeen": {
           ".validate": "newData.isNumber()"
-        },
-        "notificationSettings": {
-          ".validate": "newData.hasChildren()"
         }
       }
     }

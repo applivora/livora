@@ -3,6 +3,8 @@
  *
  * Kept on purpose: payment_orders and transactions (accounts), reports
  * (safety), messages inside other people's chats, and bills in a shared home.
+ * Also the scrambled phone number of a used free listing, without the user's
+ * ID, so deleting an account does not give a second free listing.
  */
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
@@ -75,6 +77,11 @@ async function deleteUserData(uid, { db, rtdb, bucket, auth }) {
       });
     }
   }
+  const claims = await db.collection("free_listing_claims").where("uid", "==", uid).get();
+  await Promise.all(claims.docs.map((doc) => doc.ref.update({
+    uid: admin.firestore.FieldValue.delete(),
+    listingId: admin.firestore.FieldValue.delete(),
+  })));
   await Promise.all([
     db.recursiveDelete(userRef),
     ...["user_settings", "vibe_profiles", "rate_limits", "email_otps"]

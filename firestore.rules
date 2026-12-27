@@ -28,10 +28,42 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'admin');
     }
 
-    // Fields only an admin may set or change on a user document
+    function accountStatus() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        .get('accountStatus', 'active');
+    }
+
+    // Suspension is set by the moderation function
+    function isActiveUser() {
+      return isAuthenticated() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || accountStatus() != 'suspended');
+    }
+
+    // Only the server writes these. Premium comes from the subscriptions
+    // subcollection; 'plans' is an older list that must never count again.
+    function serverUserFields() {
+      return ['accountStatus', 'isPremium', 'plans', 'reportCount',
+        'lastReportedAt', 'suspendedAt', 'suspendedReason'];
+    }
+
+    // Every member can read a user document, so contact details belong in
+    // users/{uid}/private
+    function privateUserFields() {
+      return ['email', 'phone', 'fcmToken', 'currentChatRoom'];
+    }
+
     function touchesPrivilegedUserFields() {
-      return request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['accountStatus', 'isPremium']);
+      let changes = request.resource.data.diff(resource.data);
+      return changes.affectedKeys().hasAny(serverUserFields())
+        // Removing them is fine
+        || changes.addedKeys().hasAny(privateUserFields())
+        || changes.changedKeys().hasAny(privateUserFields());
+    }
+
+    function claimsUnverifiedPhone() {
+      return request.resource.data.get('phoneVerified', false) != false
+        && request.auth.token.get('phone_number', '') == '';
     }
 
     // Owners may queue an ID check, but never mark themselves verified
@@ -44,7 +76,10 @@ service cloud.firestore {
         || (request.resource.data.diff(resource.data).affectedKeys()
               .hasAny(['emailVerified'])
             && request.resource.data.get('emailVerified', false) != false
-            && request.auth.token.email_verified != true);
+            && request.auth.token.email_verified != true)
+        || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['phoneVerified'])
+            && claimsUnverifiedPhone());
     }
 
     function createsWithPrivilegedUserFields() {
@@ -52,37 +87,69 @@ service cloud.firestore {
               request.resource.data.accountStatus != 'active') ||
              (request.resource.data.keys().hasAny(['isPremium']) &&
               request.resource.data.isPremium != false) ||
-             request.resource.data.keys().hasAny(['idVerified', 'idReviewedAt']) ||
+             request.resource.data.keys().hasAny(['idVerified', 'idReviewedAt',
+               'plans', 'reportCount', 'lastReportedAt', 'suspendedAt', 'suspendedReason']) ||
+             request.resource.data.keys().hasAny(privateUserFields()) ||
+             claimsUnverifiedPhone() ||
              request.resource.data.get('idStatus', 'none') != 'none' ||
              (request.resource.data.get('emailVerified', false) != false &&
               request.auth.token.email_verified != true);
     }
     
-    // Validate listing data on create
-    function validateListingCreate(data) {
-      return data.userId == request.auth.uid
-        && data.title is string 
+    // Listing fields that only the server writes: they decide whether a listing
+    // is live, for how long, and what was paid.
+    function serverListingFields() {
+      return ['hidden', 'hiddenBy', 'hiddenReason', 'hiddenAt', 'expiryDate',
+        'expiredAt', 'activatedAt', 'promotion', 'isPromoted', 'payment',
+        'isFreeTrial', 'freeTrialExpiry', 'reportCount', 'lastReportedAt'];
+    }
+
+    // Older posts hold some amounts as text
+    function validAmount(data, field) {
+      return !(field in data) || data[field] == null || data[field] is string
+        || (data[field] is number && data[field] >= 0 && data[field] <= 100000000);
+    }
+
+    function validListingContent(data) {
+      return data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 200
         && data.description is string
         && data.description.size() >= 1
         && data.description.size() <= 5000
+        && data.location is string
+        && validAmount(data, 'rent')
+        && validAmount(data, 'price')
+        && validAmount(data, 'startingAt')
+        && validAmount(data, 'budget')
+        && !('email' in data)
+        && !('ageGroup' in data)
+        && (!(data.get('age', null) is number) || data.age >= 18);
+    }
+
+    function validDraft(data) {
+      return data.userId == request.auth.uid
         && data.type in ['room', 'hostel', 'service', 'flatmate']
-        && ((data.get('rent', 0) is number && data.get('rent', 0) >= 0) || 
-            (data.get('price', 0) is number && data.get('price', 0) >= 0) ||
-            (data.get('startingAt', 0) is number && data.get('startingAt', 0) >= 0) ||
-            (data.get('budget', 0) is number && data.get('budget', 0) >= 0))
-        && data.location is string;
+        && data.visibility == false
+        && data.get('status', 'draft') in ['draft', 'payment_pending']
+        && data.get('paymentStatus', 'pending') == 'pending'
+        && !data.keys().hasAny(serverListingFields())
+        && validListingContent(data);
     }
-    
-    // Validate listing updates
-    function validateListingUpdate(newData, oldData) {
-      return (!newData.diff(oldData).affectedKeys().hasAny(['title']) ||
-              (newData.title.size() >= 1 && newData.title.size() <= 200))
-        && (!newData.diff(oldData).affectedKeys().hasAny(['description']) ||
-            (newData.description.size() >= 1 && newData.description.size() <= 5000));
+
+    // Never live and never hidden, so its owner may still rewrite it
+    function isDraft(data) {
+      return data.get('visibility', false) != true
+        && !data.keys().hasAny(['hidden', 'activatedAt', 'payment', 'expiredAt']);
     }
-    
+
+    // Once a listing has been live, its owner may only correct its content
+    function onlyContentChanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+        serverListingFields().concat(['userId', 'uid', 'type', 'visibility',
+          'status', 'paymentStatus', 'createdAt', 'selectedPlan']));
+    }
+
     // ============================================================================
     // PUBLIC COLLECTIONS
     // ============================================================================
@@ -256,17 +323,16 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Authenticated users can read any user's profile (needed for chat, listings, etc.)
+      // Other members see names and photos in chats and on listings
       allow read: if isAuthenticated();
-      
-      // Users can create/update own profile, but cannot grant themselves
-      // admin/premium status. Admins can update any user (e.g. suspend).
-      allow create: if isOwner(userId) &&
-        (!createsWithPrivilegedUserFields() || isAdmin());
-      allow update: if isAdmin() ||
-        (isOwner(userId) && !touchesPrivilegedUserFields()
-          && !touchesVerificationFields());
-      
+
+      allow create: if isOwner(userId) && !createsWithPrivilegedUserFields();
+      allow update: if isOwner(userId) && !touchesPrivilegedUserFields()
+        && !touchesVerificationFields();
+      // ID review. Suspending goes through the moderation function.
+      allow update: if isAdmin() && request.resource.data.diff(resource.data)
+        .affectedKeys().hasOnly(['idStatus', 'idVerified', 'idReviewedAt']);
+
       // Never allow client-side deletion
       allow delete: if false;
       
@@ -277,11 +343,14 @@ service cloud.firestore {
         allow write: if false;
       }
       
-      // Private data: ID documents and similar. Never readable by other users.
+      // Contact details, ID documents and similar. Never readable by others.
       match /private/{docId} {
         allow read: if isOwner(userId) || isAdmin();
-        allow write: if isOwner(userId) ||
-          (isAdmin() && docId == 'verification');
+        allow delete: if isOwner(userId) && docId != 'chat_quota';
+        allow create, update: if isOwner(userId)
+          && docId != 'chat_quota' // Counted by the server
+          && (docId != 'age' || request.resource.data.age >= 18);
+        allow write: if isAdmin() && docId == 'verification';
       }
 
       // Saved searches (private to the owner)
@@ -304,69 +373,29 @@ service cloud.firestore {
     // ============================================================================
     
     match /listings/{listingId} {
-      // Admins can read all listings
       allow read: if isAdmin();
-      
-      // Users can read their own listings (regardless of visibility)
-      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
-      
-      // Authenticated users can list all listings (needed for map search, GeoFlutterFire queries)
-      allow list: if isAuthenticated();
-      
-      // Anyone can get a specific visible listing by ID
-      allow get: if resource.data.visibility == true
-        && (!resource.data.keys().hasAny(['hidden']) || resource.data.hidden == false);
-      
-      // Authenticated users can create listings (with strict validation)
-      allow create: if isAuthenticated() && validateListingCreate(request.resource.data);
-      
-      // Users can update their own listings (prevent changing userId ownership)
-      allow update: if isOwner(resource.data.userId) && 
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId'])
-        && validateListingUpdate(request.resource.data, resource.data);
-      
-      // Admins can moderate any listing (hide, approve, feature, edit)
-      allow update: if isAdmin();
 
-      // Users can delete their own listings (or admins)
+      // Owners see their own listings in every state
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      // Everyone else sees live ones. Queries must ask for visibility == true;
+      // the server sets it to false whenever a listing is hidden or expires.
+      allow list: if isAuthenticated() && resource.data.visibility == true;
+      allow get: if resource.data.visibility == true
+        && resource.data.get('hidden', false) == false
+        && (isAuthenticated() || resource.data.type != 'flatmate');
+
+      // Members write drafts. Only the server makes a listing live, after a
+      // confirmed payment or a free claim.
+      allow create: if isActiveUser() && validDraft(request.resource.data);
+      allow update: if isActiveUser() && resource.data.userId == request.auth.uid
+        && ((isDraft(resource.data) && validDraft(request.resource.data))
+          || (resource.data.get('hidden', false) == false && onlyContentChanged()
+            && validListingContent(request.resource.data)));
+
       allow delete: if isOwner(resource.data.userId) || isAdmin();
     }
-    
-    // ============================================================================
-    // LEGACY LISTING COLLECTIONS (Phase 1-2, remove after Phase 3 migration)
-    // ============================================================================
-    
-    // LEGACY COLLECTIONS — Require authentication (tightened from public read)
-    // These collections are superseded by the unified 'listings' collection.
-    // Kept for backward compatibility during migration.
-    match /room_listings/{roomId} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && 
-        resource.data.userId == request.auth.uid;
-    }
-    
-    match /hostel_listings/{hostelId} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && 
-        resource.data.userId == request.auth.uid;
-    }
-    
-    match /service_listings/{serviceId} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && 
-        resource.data.userId == request.auth.uid;
-    }
-    
-    match /roomRequests/{requestId} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && 
-        resource.data.userId == request.auth.uid;
-    }
-    
+
     // ============================================================================
     // PAYMENT SYSTEM (Phase 2)
     // ============================================================================

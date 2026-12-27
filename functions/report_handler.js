@@ -1,6 +1,7 @@
 const { onCall } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const logger = require("firebase-functions/logger");
+const { requireAdmin } = require("./accounts");
 
 const db = admin.firestore();
 
@@ -119,16 +120,7 @@ async function _updateReportCount(itemType, itemId) {
  */
 exports.getReports = onCall({ maxInstances: 3 }, async (request) => {
     try {
-        const userId = request.auth?.uid;
-        if (!userId) {
-            throw new Error("Authentication required");
-        }
-
-        // Check if user is admin
-        const userDoc = await db.collection('users').doc(userId).get();
-        if (!userDoc.exists || userDoc.data().accountStatus !== 'admin') {
-            throw new Error("Admin access required");
-        }
+        await requireAdmin(request);
 
         const { status, limit = 50 } = request.data;
 
