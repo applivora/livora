@@ -1,16 +1,16 @@
 /**
  * Email verification by 6-digit code, sent through Brevo.
  *
- * Setup (once): firebase functions:secrets:set BREVO_API_KEY
+ * Setup (once): node scripts/set-secret.js staging BREVO_API_KEY, then deploy.
  * The sender address must be a verified sender in Brevo.
  */
 const crypto = require("crypto");
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { defineSecret, defineString } = require("firebase-functions/params");
+const { HttpsError } = require("firebase-functions/v2/https");
+const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const { secret } = require("./secrets");
 
-const BREVO_API_KEY = defineSecret("BREVO_API_KEY");
 const EMAIL_SENDER = defineString("EMAIL_SENDER", { default: "livora.app@gmail.com" });
 
 const CODE_MINUTES = 10;
@@ -137,7 +137,7 @@ function createEmailOtp({ db, auth, send, pepper, now = Date.now,
 async function sendWithBrevo(email, code) {
   const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
-    headers: { "api-key": BREVO_API_KEY.value(), "content-type": "application/json" },
+    headers: { "api-key": secret("BREVO_API_KEY"), "content-type": "application/json" },
     signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
       sender: { name: "Livora", email: EMAIL_SENDER.value() },
@@ -158,17 +158,20 @@ const service = () => createEmailOtp({
   db: admin.firestore(),
   auth: admin.auth(),
   send: sendWithBrevo,
-  pepper: () => BREVO_API_KEY.value(),
+  pepper: () => secret("BREVO_API_KEY"),
 });
 
+/** Checks the sign-in, and that e-mail is set up at all. */
 function uidOf(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if (!secret("BREVO_API_KEY")) {
+    throw new HttpsError("unavailable", "Email codes are not available yet.");
+  }
   return request.auth.uid;
 }
 
-const options = { maxInstances: 5, secrets: [BREVO_API_KEY] };
-exports.requestEmailOtp = onCall(options, (request) =>
-  service().request(uidOf(request), request.data && request.data.email));
-exports.verifyEmailOtp = onCall(options, (request) =>
-  service().verify(uidOf(request), request.data && request.data.code));
+exports.requestEmailOtp = async (request) =>
+  service().request(uidOf(request), request.data && request.data.email);
+exports.verifyEmailOtp = async (request) =>
+  service().verify(uidOf(request), request.data && request.data.code);
 exports.createEmailOtp = createEmailOtp;

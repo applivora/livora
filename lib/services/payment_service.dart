@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'razorpay_service.dart';
 import 'optimized_data_service.dart';
@@ -35,10 +36,7 @@ class PaymentService {
       _showLoading(context, "Initializing payment...");
 
       // 1. Create Order via Cloud Function (creates payment_orders doc)
-      final callable = FirebaseFunctions.instance.httpsCallable(
-        'createPaymentOrder',
-      );
-      final result = await callable.call({
+      final result = await callServer<dynamic>('createPaymentOrder', {
         'planId': planId,
         'listingId': listingId,
         'type': type,
@@ -92,10 +90,7 @@ class PaymentService {
       // right now, the webhook or the recovery job still finishes the order,
       // so keep watching it.
       try {
-        final callable = FirebaseFunctions.instance.httpsCallable(
-          'verifyPaymentSignature',
-        );
-        await callable.call({
+        await callServer<dynamic>('verifyPaymentSignature', {
           'orderId': _currentRazorpayOrderId,
           'paymentId': paymentId,
           'signature': signature,

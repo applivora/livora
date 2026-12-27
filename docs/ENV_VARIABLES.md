@@ -6,15 +6,15 @@ This document details all environment variables, secret keys, API credentials, a
 
 ## 1. Backend Environment Variables (Cloud Functions)
 
-Configured in `functions/.env` or set via Firebase CLI (`firebase functions:secrets:set`).
+Configured in `functions/.env` or set via Firebase CLI (`node scripts/set-secret.js staging <NAME>`). The secrets below share one Secret Manager entry, `APP_SECRETS`.
 
 | Variable Name | Required | Default Value | Example Value | Purpose & Security Considerations |
 | :--- | :--- | :--- | :--- | :--- |
 | `FIREBASE_DATABASE_URL` | Yes | Taken from the running project | `https://<project>-default-rtdb.firebaseio.com` | Firebase Realtime Database instance URL. Used by Cloud Admin SDK for chat & presence operations. |
 | `RAZORPAY_KEY_ID` | Yes | None | `rzp_test_xxxxxxxx` | Public Razorpay key id. Stored as a Functions **string param / `.env`** (`defineString`), not Secret Manager. |
-| `RAZORPAY_KEY_SECRET` | Yes | None | `from the Razorpay dashboard` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Private key for order generation and signature verification. |
-| `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `chosen when creating the webhook` | **CRITICAL SECRET** via Secret Manager (`defineSecret`). HMAC secret for `handleRazorpayWebhookV2`. |
-| `FREE_LISTING_PHONE_KEY` | Yes | None | 32 random bytes, different in each project | **CRITICAL SECRET** via Secret Manager (`defineSecret`). Scrambles phone numbers that used their free listing. Never change it: every number could claim again. |
+| `RAZORPAY_KEY_SECRET` | Yes | None | `from the Razorpay dashboard` | **CRITICAL SECRET** in `APP_SECRETS`. Private key for order generation and signature verification. |
+| `RAZORPAY_WEBHOOK_SECRET` | Yes | None | `chosen when creating the webhook` | **CRITICAL SECRET** in `APP_SECRETS`. HMAC secret for `handleRazorpayWebhookV2`. |
+| `FREE_LISTING_PHONE_KEY` | Yes | None | 32 random bytes, different in each project | **CRITICAL SECRET** in `APP_SECRETS`. Scrambles phone numbers that used their free listing. Never change it: every number could claim again. |
 
 ---
 

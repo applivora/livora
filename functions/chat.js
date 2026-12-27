@@ -1,6 +1,6 @@
 /** Starting conversations, and telling people about new messages. */
 const admin = require("firebase-admin");
-const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {HttpsError} = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const {requireActiveUser} = require("./accounts");
 
@@ -26,7 +26,7 @@ function otherPerson(uid, value) {
  * Lets the caller write to someone for the first time. The chat rules refuse
  * new conversations that did not come through here.
  */
-exports.startChat = onCall({maxInstances: 10}, async (request) => {
+exports.startChat = async (request) => {
   const uid = await requireActiveUser(request);
   const other = otherPerson(uid, request.data && request.data.otherUserId);
   const db = admin.firestore();
@@ -66,13 +66,13 @@ exports.startChat = onCall({maxInstances: 10}, async (request) => {
   }
   await rtdb.ref(`chat_access/${room}`).set(true);
   return {isNew: true, remaining};
-});
+};
 
 /**
  * Tells the other person about the latest message. The name and the text come
  * from our own records, so nobody can send notifications with made-up content.
  */
-exports.sendChatNotification = onCall({maxInstances: 10}, async (request) => {
+exports.sendChatNotification = async (request) => {
   const uid = await requireActiveUser(request);
   const receiverId = otherPerson(uid, request.data && request.data.receiverId);
   const room = roomOf(uid, receiverId);
@@ -106,4 +106,4 @@ exports.sendChatNotification = onCall({maxInstances: 10}, async (request) => {
     return {success: false};
   }
   return {success: true};
-});
+};

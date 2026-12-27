@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 
 /// Report dialog for users to report content
 class ReportDialog extends StatefulWidget {
@@ -30,14 +30,12 @@ class _ReportDialogState extends State<ReportDialog> {
     setState(() => _isSubmitting = true);
 
     try {
-      final result = await FirebaseFunctions.instance
-          .httpsCallable('reportContent')
-          .call({
-            'itemType': widget.itemType,
-            'itemId': widget.itemId,
-            'reason': _selectedReason,
-            'description': _descriptionController.text.trim(),
-          });
+      final result = await callServer<dynamic>('reportContent', {
+        'itemType': widget.itemType,
+        'itemId': widget.itemId,
+        'reason': _selectedReason,
+        'description': _descriptionController.text.trim(),
+      });
 
       if (mounted) {
         Navigator.of(context).pop();

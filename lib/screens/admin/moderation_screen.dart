@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:buddy/screens/admin/id_review_screen.dart';
 
@@ -26,9 +27,10 @@ class _ModerationScreenState extends State<ModerationScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final result = await FirebaseFunctions.instance
-          .httpsCallable('getReports')
-          .call({'status': _selectedTab, 'limit': 50});
+      final result = await callServer<Map<String, dynamic>>('getReports', {
+        'status': _selectedTab,
+        'limit': 50,
+      });
 
       setState(() {
         _reports = List<Map<String, dynamic>>.from(result.data['reports']);
@@ -77,7 +79,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
     Map<String, dynamic> data,
   ) async {
     try {
-      await FirebaseFunctions.instance.httpsCallable(function).call(data);
+      await callServer<void>(function, data);
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(

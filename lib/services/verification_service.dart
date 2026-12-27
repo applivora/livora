@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:buddy/services/contact_service.dart';
@@ -89,18 +89,16 @@ class VerificationService {
   /// Emails a 6-digit code. [email] is only used when the account has none.
   /// Returns true when the email turned out to be verified already.
   Future<bool> requestEmailCode(String email) async {
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('requestEmailOtp')
-        .call<Map<Object?, Object?>>({'email': email});
+    final result = await callServer<Map<Object?, Object?>>('requestEmailOtp', {
+      'email': email,
+    });
     if (result.data['verified'] != true) return false;
     await _refreshUser();
     return true;
   }
 
   Future<void> verifyEmailCode(String code) async {
-    await FirebaseFunctions.instance.httpsCallable('verifyEmailOtp').call<void>(
-      {'code': code},
-    );
+    await callServer<void>('verifyEmailOtp', {'code': code});
     await _refreshUser();
   }
 

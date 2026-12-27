@@ -7,7 +7,6 @@ import 'package:buddy/models/listing_filter.dart';
 import 'package:buddy/models/listing_view.dart';
 import 'package:buddy/models/service_types.dart';
 import 'package:buddy/models/sharing_types.dart';
-import 'package:buddy/services/bundle_service.dart';
 import 'package:buddy/services/optimized_data_service.dart';
 import 'package:buddy/widgets/common/active_filter_bar.dart';
 import 'package:buddy/widgets/common/advanced_filter_bottom_sheet.dart';
@@ -45,7 +44,6 @@ Future<PaginatedResult<Listing>> loadListings(
 
 Future<void> clearListingCache() async {
   OptimizedDataService().clearAllCache();
-  await BundleService().clearBundleCache();
 }
 
 /// How results can be ordered. Prices of services use different units, so they

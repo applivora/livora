@@ -157,9 +157,8 @@ async function start(name) {
     FIRESTORE_EMULATOR_HOST: `127.0.0.1:${port}`,
     FIREBASE_DATABASE_EMULATOR_HOST: `127.0.0.1:${dbPort}`,
     RAZORPAY_KEY_ID: "local",
-    RAZORPAY_KEY_SECRET: KEY_SECRET,
-    RAZORPAY_WEBHOOK_SECRET: HOOK_SECRET,
-    FREE_LISTING_PHONE_KEY: "local-phone-key",
+    APP_SECRETS: JSON.stringify({ RAZORPAY_KEY_SECRET: KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: HOOK_SECRET, FREE_LISTING_PHONE_KEY: "local-phone-key" }),
   });
   const razorpay = fakeRazorpay();
   const at = require.resolve("razorpay");
@@ -179,10 +178,10 @@ async function start(name) {
   };
 }
 
-/** Calls a callable function. Returns its error code instead of throwing. */
+/** Calls an action, or a whole callable function. Returns its error code instead of throwing. */
 async function call(fn, uid, data, claims = {}) {
   try {
-    return await fn.run({ auth: uid ? { uid, token: { uid, ...claims } } : undefined, data });
+    return await (fn.run ? fn.run.bind(fn) : fn)({ auth: uid ? { uid, token: { uid, ...claims } } : undefined, data });
   } catch (e) {
     return { error: e.code || "unknown", message: e.message };
   }

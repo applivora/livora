@@ -8,19 +8,18 @@
 const crypto = require("crypto");
 const admin = require("firebase-admin");
 const Razorpay = require("razorpay");
-const {onCall, HttpsError, onRequest} = require("firebase-functions/v2/https");
-const {defineSecret, defineString} = require("firebase-functions/params");
+const {HttpsError} = require("firebase-functions/v2/https");
+const {defineString} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const {FieldValue, Timestamp} = require("firebase-admin/firestore");
 const {requireActiveUser} = require("./accounts");
 const {findPlan, priceInPaise} = require("./plans");
 const {DAY_MS, addDays, activation} = require("./listing_state");
+const {secret} = require("./secrets");
 
 const db = admin.firestore();
 
 const KEY_ID = defineString("RAZORPAY_KEY_ID"); // Public, so not a secret
-const KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
-const WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
 
 const FIRST_CHECK_MS = 10 * 60 * 1000;
 const GIVE_UP_MS = 7 * DAY_MS;
@@ -30,9 +29,9 @@ const REVERSED = ["refunded", "charged_back"];
 
 function razorpay() {
   const id = KEY_ID.value();
-  const secret = KEY_SECRET.value();
-  if (!id || !secret) throw new Error("The Razorpay keys are not set");
-  return new Razorpay({key_id: id, key_secret: secret});
+  const keySecret = secret("RAZORPAY_KEY_SECRET");
+  if (!id || !keySecret) throw new Error("The Razorpay keys are not set");
+  return new Razorpay({key_id: id, key_secret: keySecret});
 }
 
 function sameSignature(secret, content, received) {
@@ -199,58 +198,57 @@ async function reverse(ref, status) {
 
 // ---- called by the app ----
 
-exports.createPaymentOrder = onCall({maxInstances: 10, secrets: [KEY_SECRET]},
-    async (request) => {
-      const userId = await requireActiveUser(request);
-      const {planId, listingId, type} = request.data || {};
-      const plan = findPlan(type, planId);
-      if (!plan) throw new HttpsError("invalid-argument", "This plan is not available.");
+exports.createPaymentOrder = async (request) => {
+  const userId = await requireActiveUser(request);
+  const {planId, listingId, type} = request.data || {};
+  const plan = findPlan(type, planId);
+  if (!plan) throw new HttpsError("invalid-argument", "This plan is not available.");
 
-      const forListing = type !== "subscription";
-      if (forListing) {
-        if (typeof listingId !== "string" || !listingId || listingId.includes("/")) {
-          throw new HttpsError("invalid-argument", "Choose a listing.");
-        }
-        const listing = (await db.collection("listings").doc(listingId).get()).data();
-        if (!listing) throw new HttpsError("not-found", "This listing no longer exists.");
-        if (listing.userId !== userId) {
-          throw new HttpsError("permission-denied", "This is not your listing.");
-        }
-        if (listing.type !== type) {
-          throw new HttpsError("invalid-argument", "This plan is for another kind of listing.");
-        }
-        if (listing.hidden === true) {
-          throw new HttpsError("failed-precondition", "This listing was hidden by our team.");
-        }
-      }
+  const forListing = type !== "subscription";
+  if (forListing) {
+    if (typeof listingId !== "string" || !listingId || listingId.includes("/")) {
+      throw new HttpsError("invalid-argument", "Choose a listing.");
+    }
+    const listing = (await db.collection("listings").doc(listingId).get()).data();
+    if (!listing) throw new HttpsError("not-found", "This listing no longer exists.");
+    if (listing.userId !== userId) {
+      throw new HttpsError("permission-denied", "This is not your listing.");
+    }
+    if (listing.type !== type) {
+      throw new HttpsError("invalid-argument", "This plan is for another kind of listing.");
+    }
+    if (listing.hidden === true) {
+      throw new HttpsError("failed-precondition", "This listing was hidden by our team.");
+    }
+  }
 
-      const price = await db.doc(plan.pricePath).get();
-      const amount = priceInPaise(price.exists ? price.data() : null, plan.fallback);
-      if (!amount) throw new HttpsError("failed-precondition", "This plan has no price yet.");
+  const price = await db.doc(plan.pricePath).get();
+  const amount = priceInPaise(price.exists ? price.data() : null, plan.fallback);
+  if (!amount) throw new HttpsError("failed-precondition", "This plan has no price yet.");
 
-      const ref = db.collection("payment_orders").doc();
-      const currency = "INR";
-      let razorpayOrder;
-      try {
-        razorpayOrder = await razorpay().orders.create({amount, currency, receipt: ref.id,
-          notes: {orderDocId: ref.id, type, planId}});
-      } catch (e) {
-        logger.error("Could not create a Razorpay order", {reason: reasonOf(e)});
-        throw new HttpsError("internal", "Could not start the payment. Try again.");
-      }
-      // Saved before the app learns the order ID, so nobody can pay an unknown order
-      await ref.create({
-        userId, type, planId, listingId: forListing ? listingId : null, days: plan.days,
-        amount, currency, status: "pending", fulfillmentStatus: "not_started",
-        fulfillmentAttempts: 0, razorpayOrderId: razorpayOrder.id,
-        createdAt: FieldValue.serverTimestamp(),
-        nextCheckAt: Timestamp.fromMillis(Date.now() + FIRST_CHECK_MS),
-        metadata: {planName: plan.name},
-      });
-      if (forListing) await markPending(listingId);
-      return {orderDocId: ref.id, orderId: razorpayOrder.id, amount, currency,
-        keyId: KEY_ID.value()};
-    });
+  const ref = db.collection("payment_orders").doc();
+  const currency = "INR";
+  let razorpayOrder;
+  try {
+    razorpayOrder = await razorpay().orders.create({amount, currency, receipt: ref.id,
+      notes: {orderDocId: ref.id, type, planId}});
+  } catch (e) {
+    logger.error("Could not create a Razorpay order", {reason: reasonOf(e)});
+    throw new HttpsError("internal", "Could not start the payment. Try again.");
+  }
+  // Saved before the app learns the order ID, so nobody can pay an unknown order
+  await ref.create({
+    userId, type, planId, listingId: forListing ? listingId : null, days: plan.days,
+    amount, currency, status: "pending", fulfillmentStatus: "not_started",
+    fulfillmentAttempts: 0, razorpayOrderId: razorpayOrder.id,
+    createdAt: FieldValue.serverTimestamp(),
+    nextCheckAt: Timestamp.fromMillis(Date.now() + FIRST_CHECK_MS),
+    metadata: {planName: plan.name},
+  });
+  if (forListing) await markPending(listingId);
+  return {orderDocId: ref.id, orderId: razorpayOrder.id, amount, currency,
+    keyId: KEY_ID.value()};
+};
 
 /** Only a listing that has never been live moves to payment_pending. */
 async function markPending(listingId) {
@@ -264,34 +262,33 @@ async function markPending(listingId) {
 }
 
 /** Speeds up activation. The payment itself is checked with Razorpay. */
-exports.verifyPaymentSignature = onCall({maxInstances: 10, secrets: [KEY_SECRET]},
-    async (request) => {
-      const uid = request.auth && request.auth.uid;
-      if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
-      const {orderId, paymentId, signature} = request.data || {};
-      if (![orderId, paymentId, signature].every((v) => typeof v === "string" && v)) {
-        throw new HttpsError("invalid-argument", "Missing payment details.");
-      }
-      if (!sameSignature(KEY_SECRET.value(), `${orderId}|${paymentId}`, signature)) {
-        throw new HttpsError("permission-denied", "This payment could not be confirmed.");
-      }
-      const order = await orderWhere("razorpayOrderId", orderId);
-      if (!order) throw new HttpsError("not-found", "This order does not exist.");
-      if (order.get("userId") !== uid) {
-        throw new HttpsError("permission-denied", "This is not your order.");
-      }
-      let status;
-      try {
-        const fetchPayment = () => razorpay().payments.fetch(paymentId);
-        status = await settle(order.ref, fetchPayment, "app");
-      } catch (_) {
-        throw new HttpsError("unavailable", "Still confirming your payment.");
-      }
-      if (status === "review") {
-        throw new HttpsError("failed-precondition", "Our team needs to check this payment.");
-      }
-      return {success: status === "completed", status};
-    });
+exports.verifyPaymentSignature = async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
+  const {orderId, paymentId, signature} = request.data || {};
+  if (![orderId, paymentId, signature].every((v) => typeof v === "string" && v)) {
+    throw new HttpsError("invalid-argument", "Missing payment details.");
+  }
+  if (!sameSignature(secret("RAZORPAY_KEY_SECRET"), `${orderId}|${paymentId}`, signature)) {
+    throw new HttpsError("permission-denied", "This payment could not be confirmed.");
+  }
+  const order = await orderWhere("razorpayOrderId", orderId);
+  if (!order) throw new HttpsError("not-found", "This order does not exist.");
+  if (order.get("userId") !== uid) {
+    throw new HttpsError("permission-denied", "This is not your order.");
+  }
+  let status;
+  try {
+    const fetchPayment = () => razorpay().payments.fetch(paymentId);
+    status = await settle(order.ref, fetchPayment, "app");
+  } catch (_) {
+    throw new HttpsError("unavailable", "Still confirming your payment.");
+  }
+  if (status === "review") {
+    throw new HttpsError("failed-precondition", "Our team needs to check this payment.");
+  }
+  return {success: status === "completed", status};
+};
 
 // ---- called by Razorpay ----
 
@@ -336,13 +333,13 @@ async function handleEvent(event) {
   }
 }
 
-const webhook = onRequest({secrets: [WEBHOOK_SECRET, KEY_SECRET]}, async (req, res) => {
-  const secret = WEBHOOK_SECRET.value();
-  if (!secret) {
+exports.handleRazorpayWebhook = async (req, res) => {
+  const hookSecret = secret("RAZORPAY_WEBHOOK_SECRET");
+  if (!hookSecret) {
     logger.error("RAZORPAY_WEBHOOK_SECRET is not set");
     return res.status(500).send("Not configured");
   }
-  if (!req.rawBody || !sameSignature(secret, req.rawBody, req.headers["x-razorpay-signature"])) {
+  if (!req.rawBody || !sameSignature(hookSecret, req.rawBody, req.headers["x-razorpay-signature"])) {
     logger.warn("Webhook with an invalid signature");
     return res.status(401).send("Invalid signature");
   }
@@ -358,9 +355,7 @@ const webhook = onRequest({secrets: [WEBHOOK_SECRET, KEY_SECRET]}, async (req, r
     logger.error("Webhook failed", {reason: reasonOf(e)});
     res.status(500).send("Try again"); // Razorpay sends it again later
   }
-});
-exports.handleRazorpayWebhookV2 = webhook;
-exports.handleRazorpayWebhook = webhook; // The older address
+};
 
 // ---- recovery ----
 

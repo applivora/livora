@@ -1,6 +1,6 @@
 /** What admins can do to listings and accounts. Every action is logged. */
 const admin = require("firebase-admin");
-const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {HttpsError} = require("firebase-functions/v2/https");
 const {FieldValue} = require("firebase-admin/firestore");
 const {requireAdmin} = require("./accounts");
 
@@ -33,7 +33,7 @@ const hiding = (by, reason) => ({visibility: false, hidden: true, hiddenBy: by,
 const entry = (adminId, action, target, reason) =>
   ({adminId, action, target, reason, at: FieldValue.serverTimestamp()});
 
-exports.moderateListing = onCall({maxInstances: 5}, async (request) => {
+exports.moderateListing = async (request) => {
   const adminId = await requireAdmin(request);
   const data = request.data || {};
   const listingId = idFrom(data.listingId);
@@ -55,9 +55,9 @@ exports.moderateListing = onCall({maxInstances: 5}, async (request) => {
         entry(adminId, `listing_${data.action}`, listingId, reason));
   });
   return {success: true};
-});
+};
 
-exports.setUserSuspended = onCall({maxInstances: 5}, async (request) => {
+exports.setUserSuspended = async (request) => {
   const adminId = await requireAdmin(request);
   const data = request.data || {};
   const uid = idFrom(data.userId);
@@ -95,4 +95,4 @@ exports.setUserSuspended = onCall({maxInstances: 5}, async (request) => {
     }
   })));
   return {success: true};
-});
+};

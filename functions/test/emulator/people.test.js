@@ -131,7 +131,7 @@ test("a payment from someone suspended meanwhile is held for a person", async ()
   const order = await call(pay.createPaymentOrder, "ann",
       {planId: "7Day", type: "room", listingId: "a"});
   await boss(moderation.setUserSuspended, {userId: "ann", suspended: true});
-  await webhook(pay.handleRazorpayWebhookV2, captured(env.razorpay.pay(order.orderId)));
+  await webhook(pay.handleRazorpayWebhook, captured(env.razorpay.pay(order.orderId)));
   assert.equal((await listing("a")).visibility, false);
   assert.equal((await db.doc(`payment_orders/${order.orderDocId}`).get()).get("reviewReason"),
       "account_suspended");

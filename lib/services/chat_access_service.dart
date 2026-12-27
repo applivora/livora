@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:buddy/models/chat_quota.dart';
@@ -57,9 +58,9 @@ class ChatAccessService {
   /// chat rules refuse messages in a conversation it has not opened.
   static Future<ChatAccess> start(String otherUid) async {
     try {
-      final result = await FirebaseFunctions.instance
-          .httpsCallable('startChat')
-          .call<Map<Object?, Object?>>({'otherUserId': otherUid});
+      final result = await callServer<Map<Object?, Object?>>('startChat', {
+        'otherUserId': otherUid,
+      });
       final remaining = (result.data['remaining'] as num?)?.toInt();
       if (remaining != null) {
         AnalyticsService.log('free_chat_used', {'remaining': remaining});

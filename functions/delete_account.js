@@ -6,7 +6,7 @@
  * Also the scrambled phone number of a used free listing, without the user's
  * ID, so deleting an account does not give a second free listing.
  */
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { readEnvironment } = require("./environment");
@@ -99,26 +99,23 @@ async function deleteUserData(uid, { db, rtdb, bucket, auth }) {
   return { listings: listings.length, unowned };
 }
 
-exports.deleteAccount = onCall(
-  { maxInstances: 5, timeoutSeconds: 300, memory: "512MiB" },
-  async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    if (!request.data || request.data.confirm !== "DELETE") {
-      throw new HttpsError("invalid-argument", "Deletion was not confirmed.");
-    }
-    try {
-      const result = await deleteUserData(request.auth.uid, {
-        db: admin.firestore(),
-        rtdb: admin.database(),
-        bucket: admin.storage().bucket(readEnvironment().storageBucket),
-        auth: admin.auth(),
-      });
-      logger.info("Account deleted", result);
-      return { deleted: true };
-    } catch (e) {
-      logger.error("Account deletion failed", { uid: request.auth.uid, reason: e.message });
-      throw new HttpsError("internal", "Could not delete the account. Try again.");
-    }
-  },
-);
+exports.deleteAccount = async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if (!request.data || request.data.confirm !== "DELETE") {
+    throw new HttpsError("invalid-argument", "Deletion was not confirmed.");
+  }
+  try {
+    const result = await deleteUserData(request.auth.uid, {
+      db: admin.firestore(),
+      rtdb: admin.database(),
+      bucket: admin.storage().bucket(readEnvironment().storageBucket),
+      auth: admin.auth(),
+    });
+    logger.info("Account deleted", result);
+    return { deleted: true };
+  } catch (e) {
+    logger.error("Account deletion failed", { uid: request.auth.uid, reason: e.message });
+    throw new HttpsError("internal", "Could not delete the account. Try again.");
+  }
+};
 exports.deleteUserData = deleteUserData;

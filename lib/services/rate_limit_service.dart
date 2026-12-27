@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -27,7 +27,6 @@ class RateLimitService {
   factory RateLimitService() => _instance;
   RateLimitService._internal();
 
-  final FirebaseFunctions _functions = FirebaseFunctions.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   /// Check if user can perform an action (increments counter)
@@ -38,7 +37,7 @@ class RateLimitService {
         throw Exception('User not authenticated');
       }
 
-      final result = await _functions.httpsCallable('checkRateLimit').call({
+      final result = await callServer<dynamic>('checkRateLimit', {
         'action': action,
       });
 
@@ -49,31 +48,6 @@ class RateLimitService {
       // Fail open - allow action if check fails
       return RateLimitResult(
         allowed: true,
-        remaining: -1,
-        resetAt: DateTime.now(),
-        limit: -1,
-      );
-    }
-  }
-
-  /// Get current rate limit status without incrementing
-  Future<RateLimitStatus> getRateLimitStatus(String action) async {
-    try {
-      final userId = _auth.currentUser?.uid;
-      if (userId == null) {
-        throw Exception('User not authenticated');
-      }
-
-      final result = await _functions.httpsCallable('getRateLimitStatus').call({
-        'action': action,
-      });
-
-      final data = Map<String, dynamic>.from(result.data as Map);
-      return RateLimitStatus.fromMap(data);
-    } catch (e) {
-      debugPrint('Get rate limit status failed: $e');
-      return RateLimitStatus(
-        count: 0,
         remaining: -1,
         resetAt: DateTime.now(),
         limit: -1,
@@ -136,30 +110,4 @@ class RateLimitResult {
       limit: (map['limit'] as num?)?.toInt() ?? -1,
     );
   }
-}
-
-/// Rate limit status (without incrementing)
-class RateLimitStatus {
-  final int count;
-  final int remaining;
-  final DateTime resetAt;
-  final int limit;
-
-  RateLimitStatus({
-    required this.count,
-    required this.remaining,
-    required this.resetAt,
-    required this.limit,
-  });
-
-  factory RateLimitStatus.fromMap(Map<String, dynamic> map) {
-    return RateLimitStatus(
-      count: (map['count'] as num?)?.toInt() ?? 0,
-      remaining: (map['remaining'] as num?)?.toInt() ?? -1,
-      resetAt: _parseDateTime(map['resetAt']),
-      limit: (map['limit'] as num?)?.toInt() ?? -1,
-    );
-  }
-
-  double get percentageUsed => limit > 0 ? (count / limit * 100) : 0;
 }

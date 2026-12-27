@@ -1,4 +1,3 @@
-const { onCall } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const logger = require("firebase-functions/logger");
 const { requireAdmin } = require("./accounts");
@@ -8,7 +7,7 @@ const db = admin.firestore();
 /**
  * Handle user report submission
  */
-exports.reportContent = onCall({ maxInstances: 5 }, async (request) => {
+exports.reportContent = async (request) => {
     try {
         const userId = request.auth?.uid;
         if (!userId) {
@@ -81,7 +80,7 @@ exports.reportContent = onCall({ maxInstances: 5 }, async (request) => {
         logger.error("Error creating report:", error);
         throw new Error(`Failed to submit report: ${error.message}`);
     }
-});
+};
 
 /**
  * Update report count on an item
@@ -118,7 +117,7 @@ async function _updateReportCount(itemType, itemId) {
 /**
  * Get reports for moderation (admin only)
  */
-exports.getReports = onCall({ maxInstances: 3 }, async (request) => {
+exports.getReports = async (request) => {
     try {
         await requireAdmin(request);
 
@@ -143,7 +142,7 @@ exports.getReports = onCall({ maxInstances: 3 }, async (request) => {
         logger.error("Error getting reports:", error);
         throw new Error(`Failed to get reports: ${error.message}`);
     }
-});
+};
 
 module.exports = {
     reportContent: exports.reportContent,

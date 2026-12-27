@@ -1,7 +1,7 @@
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import '../models/chat_message.dart';
@@ -429,8 +429,7 @@ class OptimizedChatService {
   /// Trigger server notification
   Future<void> _triggerServerNotification(String receiverId) async {
     try {
-      final functions = FirebaseFunctions.instance;
-      await functions.httpsCallable('sendChatNotification').call({
+      await callServer<void>('sendChatNotification', {
         'receiverId': receiverId,
       });
     } catch (e) {

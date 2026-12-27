@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -87,12 +87,9 @@ class AccountService {
 
   /// Deletes the account and its data on the server, then signs out.
   static Future<void> deleteAccount() async {
-    await FirebaseFunctions.instance
-        .httpsCallable(
-          'deleteAccount',
-          options: HttpsCallableOptions(timeout: const Duration(minutes: 5)),
-        )
-        .call<void>({'confirm': 'DELETE'});
+    await callServer<void>('deleteAccount', {
+      'confirm': 'DELETE',
+    }, const Duration(minutes: 5));
     // The account is gone, so nothing below may look like a failed deletion
     try {
       await (await SharedPreferences.getInstance()).clear();

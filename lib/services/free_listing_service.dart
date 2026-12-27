@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:buddy/services/server.dart';
 
 /// Everyone gets one free listing per verified phone number. The server
 /// decides who still has it and starts the listing.
@@ -20,9 +20,9 @@ class FreeListingOffer {
 
 class FreeListingService {
   static Future<FreeListingOffer> offer() async {
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('getFreeListingStatus')
-        .call<Map<Object?, Object?>>();
+    final result = await callServer<Map<Object?, Object?>>(
+      'getFreeListingStatus',
+    );
     return FreeListingOffer(
       available: result.data['available'] == true,
       needsPhone: result.data['needsPhone'] == true,
@@ -30,7 +30,6 @@ class FreeListingService {
     );
   }
 
-  static Future<void> claim(String listingId) => FirebaseFunctions.instance
-      .httpsCallable('claimFreeListing')
-      .call<void>({'listingId': listingId});
+  static Future<void> claim(String listingId) =>
+      callServer<void>('claimFreeListing', {'listingId': listingId});
 }

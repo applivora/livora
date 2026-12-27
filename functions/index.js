@@ -1,100 +1,60 @@
 /**
- * Cloud Functions for Firebase — Livora
- * Node.js 22 / Functions v2
+ * Livora's Cloud Functions. There are three, to stay within Google's free
+ * limits and the CPU limit per region:
+ *
+ * - api: everything the app calls. Sent as {name, data}; names are below.
+ * - handleRazorpayWebhookV2: called by Razorpay, so its address must not change.
+ * - scheduledMaintenance: the only scheduled job.
  */
-
-const {setGlobalOptions} = require("firebase-functions");
-const {onCall} = require("firebase-functions/v2/https");
-const logger = require("firebase-functions/logger");
-
 const admin = require("firebase-admin");
+const {setGlobalOptions} = require("firebase-functions");
+const {onCall, onRequest, HttpsError} = require("firebase-functions/v2/https");
+const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {readEnvironment} = require("./environment");
+const {APP_SECRETS} = require("./secrets");
+
 admin.initializeApp({databaseURL: readEnvironment().databaseURL});
+setGlobalOptions({secrets: [APP_SECRETS]});
 
-setGlobalOptions({maxInstances: 10});
-
-// Chat
 const chat = require("./chat");
-exports.startChat = chat.startChat;
-exports.sendChatNotification = chat.sendChatNotification;
-
-// Moderation
-const moderation = require("./moderation");
-exports.moderateListing = moderation.moderateListing;
-exports.setUserSuspended = moderation.setUserSuspended;
-
-// Rate limiting
-const rateLimiter = require("./rate_limiter");
-
-exports.checkRateLimit = onCall({maxInstances: 5}, async (request) => {
-  const {action} = request.data;
-  const userId = request.auth?.uid;
-
-  if (!userId) {
-    throw new Error("Authentication required");
-  }
-
-  if (!action || !["listings", "subscriptions", "messages"].includes(action)) {
-    throw new Error("Invalid action. Must be: listings, subscriptions, or messages");
-  }
-
-  const result = await rateLimiter.checkRateLimit(userId, action);
-  logger.info(`Rate limit check for ${userId} (${action}): ${result.allowed ? "allowed" : "blocked"}`);
-
-  return result;
-});
-
-exports.getRateLimitStatus = onCall({maxInstances: 5}, async (request) => {
-  const {action} = request.data;
-  const userId = request.auth?.uid;
-
-  if (!userId) {
-    throw new Error("Authentication required");
-  }
-
-  return rateLimiter.getRateLimitStatus(userId, action);
-});
-
-// Reporting
-const reportHandler = require("./report_handler");
-exports.reportContent = reportHandler.reportContent;
-exports.getReports = reportHandler.getReports;
-
-// Payments
-const paymentService = require("./payment_service");
-exports.createPaymentOrder = paymentService.createPaymentOrder;
-exports.verifyPaymentSignature = paymentService.verifyPaymentSignature;
-exports.handleRazorpayWebhook = paymentService.handleRazorpayWebhook;
-exports.handleRazorpayWebhookV2 = paymentService.handleRazorpayWebhookV2;
-
-// One free listing per phone number
+const emailOtp = require("./email_otp");
 const freeListing = require("./free_listing");
-exports.claimFreeListing = freeListing.claimFreeListing;
-exports.getFreeListingStatus = freeListing.getFreeListingStatus;
+const moderation = require("./moderation");
+const payments = require("./payment_service");
+const reports = require("./report_handler");
 
-// Account deletion
-exports.deleteAccount = require("./delete_account").deleteAccount;
+/** Each one checks who is calling. */
+const ACTIONS = new Map(Object.entries({
+  startChat: chat.startChat,
+  sendChatNotification: chat.sendChatNotification,
+  createPaymentOrder: payments.createPaymentOrder,
+  verifyPaymentSignature: payments.verifyPaymentSignature,
+  claimFreeListing: freeListing.claimFreeListing,
+  getFreeListingStatus: freeListing.getFreeListingStatus,
+  checkRateLimit: require("./rate_limiter").checkRateLimit,
+  reportContent: reports.reportContent,
+  deleteAccount: require("./delete_account").deleteAccount,
+  requestEmailOtp: emailOtp.requestEmailOtp,
+  verifyEmailOtp: emailOtp.verifyEmailOtp,
+  // Admins only
+  getReports: reports.getReports,
+  moderateListing: moderation.moderateListing,
+  setUserSuspended: moderation.setUserSuspended,
+}));
 
-// Email verification codes. Uncomment after setting the BREVO_API_KEY secret:
-// while it is missing, loading this file blocks every functions deploy.
-// const emailOtp = require("./email_otp");
-// exports.requestEmailOtp = emailOtp.requestEmailOtp;
-// exports.verifyEmailOtp = emailOtp.verifyEmailOtp;
+// Deleting an account can take minutes and needs the memory
+exports.api = onCall({maxInstances: 10, timeoutSeconds: 300, memory: "512MiB"}, (request) => {
+  const {name, data} = request.data || {};
+  const action = ACTIONS.get(name);
+  if (!action) throw new HttpsError("invalid-argument", "Unknown action.");
+  return action({...request, data});
+});
 
-// Listing expiry (manual callable)
-const listingExpiry = require("./listing_expiry");
-exports.expireListingsManual = listingExpiry.expireListingsManual;
+exports.handleRazorpayWebhookV2 = onRequest({maxInstances: 5}, payments.handleRazorpayWebhook);
 
-// Chat cleanup (monthly schedule + manual callable)
-const chatCleanup = require("./chat_cleanup");
-exports.cleanupOldChatPartitions = chatCleanup.cleanupOldChatPartitions;
-exports.cleanupChatPartitionsManual = chatCleanup.cleanupChatPartitionsManual;
-
-// Bundle (manual callable only — scheduled via scheduledMaintenance)
-const bundleGenerator = require("./bundle_generator");
-exports.generateBundleManual = bundleGenerator.generateBundleManual;
-
-// Homepage bundle every 6 hours; payment recovery and expiry every 15 minutes
-const scheduledMaintenance = require("./scheduled_maintenance");
-exports.scheduledMaintenance = scheduledMaintenance.scheduledMaintenance;
-exports.recoverAndExpire = scheduledMaintenance.recoverAndExpire;
+exports.scheduledMaintenance = onSchedule({
+  schedule: "*/15 * * * *",
+  timeZone: "Asia/Kolkata",
+  maxInstances: 1,
+  timeoutSeconds: 540,
+}, require("./scheduled_maintenance").runMaintenance);

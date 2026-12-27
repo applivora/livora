@@ -19,7 +19,7 @@ const buy = (uid = "owner", data = {}) => call(pay.createPaymentOrder, uid,
     {planId: "7Day", type: "room", listingId, ...data});
 const verify = (o, payment, uid = "owner") => call(pay.verifyPaymentSignature, uid, {
   orderId: o.orderId, paymentId: payment.id, signature: checkoutSignature(o.orderId, payment.id)});
-const hook = (payment, event) => webhook(pay.handleRazorpayWebhookV2, captured(payment, event));
+const hook = (payment, event) => webhook(pay.handleRazorpayWebhook, captured(payment, event));
 const daysLeft = (stamp) => Math.round((stamp.toMillis() - Date.now()) / DAY);
 const member = async () => {
   const uid = `u${++n}`;
@@ -138,9 +138,9 @@ test("the webhook signature covers the exact bytes received", async () => {
   const o = await buy();
   const body = captured(env.razorpay.pay(o.orderId));
   const spaced = JSON.stringify(body, null, 2);
-  assert.equal(await webhook(pay.handleRazorpayWebhookV2, body, {signature: "bad"}), 401);
+  assert.equal(await webhook(pay.handleRazorpayWebhook, body, {signature: "bad"}), 401);
   assert.equal((await listing()).visibility, false);
-  assert.equal(await webhook(pay.handleRazorpayWebhookV2, body, {raw: spaced}), 200);
+  assert.equal(await webhook(pay.handleRazorpayWebhook, body, {raw: spaced}), 200);
   assert.equal((await listing()).visibility, true);
 });
 
@@ -219,7 +219,7 @@ test("a full refund ends the listing, a partial one does not", async () => {
   const o = await buy();
   const p = env.razorpay.pay(o.orderId);
   await verify(o, p);
-  const refund = (amount) => webhook(pay.handleRazorpayWebhookV2, {event: "refund.processed",
+  const refund = (amount) => webhook(pay.handleRazorpayWebhook, {event: "refund.processed",
     payload: {refund: {entity: {id: `r${amount}`, payment_id: p.id, amount}},
       payment: {entity: {...p, amount_refunded: amount}}}});
   await refund(4000);
@@ -239,7 +239,7 @@ test("refunding one of two payments takes back only its own days", async () => {
   const second = await buy();
   const p2 = env.razorpay.pay(second.orderId);
   await verify(second, p2);
-  await webhook(pay.handleRazorpayWebhookV2, {event: "refund.processed",
+  await webhook(pay.handleRazorpayWebhook, {event: "refund.processed",
     payload: {payment: {entity: {...p2, amount_refunded: p2.amount}}}});
   const l = await listing();
   assert.deepEqual([l.visibility, daysLeft(l.expiryDate)], [true, 7]);
@@ -251,7 +251,7 @@ test("a lost dispute ends premium", async () => {
       {planId: "precision_pro", type: "subscription"});
   const p = env.razorpay.pay(o.orderId);
   await verify(o, p, uid);
-  const dispute = (event) => webhook(pay.handleRazorpayWebhookV2, {event,
+  const dispute = (event) => webhook(pay.handleRazorpayWebhook, {event,
     payload: {payment: {entity: p}, dispute: {entity: {id: "d", payment_id: p.id}}}});
   await dispute("payment.dispute.created");
   assert.equal((await order(o)).needsReview, true);

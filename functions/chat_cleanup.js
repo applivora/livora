@@ -1,5 +1,3 @@
-const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { onCall } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const logger = require("firebase-functions/logger");
 const { readEnvironment } = require("./environment");
@@ -168,31 +166,5 @@ async function runChatCleanup() {
   logger.info("Chat cleanup complete", result);
   return result;
 }
-
-/**
- * Monthly scheduled cleanup.
- */
-exports.cleanupOldChatPartitions = onSchedule({
-  schedule: "0 3 1 * *",
-  timeZone: "Asia/Kolkata",
-  maxInstances: 1,
-}, async () => {
-  return runChatCleanup();
-});
-
-/**
- * Manual callable for ops/testing (admin only).
- */
-exports.cleanupChatPartitionsManual = onCall({ maxInstances: 1 }, async (request) => {
-  if (!request.auth) {
-    throw new Error("Authentication required");
-  }
-  const db = admin.firestore();
-  const userDoc = await db.collection("users").doc(request.auth.uid).get();
-  if (!userDoc.exists || userDoc.data().accountStatus !== "admin") {
-    throw new Error("Admin only");
-  }
-  return runChatCleanup();
-});
 
 exports.runChatCleanup = runChatCleanup;

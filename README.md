@@ -85,7 +85,6 @@ livora-master/
 │   ├── index.js              # Cloud Functions entry point & export definitions
 │   ├── payment_service.js    # Razorpay order generation & webhook processing
 │   ├── chat_cleanup.js       # Monthly RTDB chat partition cleanup cron job
-│   ├── bundle_generator.js   # Homepage bundle generator function
 │   ├── rate_limiter.js       # Server-side sliding window rate limiting
 │   └── report_handler.js     # Abuse prevention content reporting service
 ├── lib/                      # Flutter core application codebase

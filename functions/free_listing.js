@@ -7,13 +7,12 @@
  */
 const crypto = require("crypto");
 const admin = require("firebase-admin");
-const {onCall, HttpsError} = require("firebase-functions/v2/https");
-const {defineSecret} = require("firebase-functions/params");
+const {HttpsError} = require("firebase-functions/v2/https");
 const {requireActiveUser} = require("./accounts");
 const {activation} = require("./listing_state");
+const {secret} = require("./secrets");
 
 const FREE_DAYS = 7;
-const PHONE_KEY = defineSecret("FREE_LISTING_PHONE_KEY");
 
 /** The phone number Firebase confirmed by SMS, never one typed into a form. */
 function claimId(request) {
@@ -21,12 +20,12 @@ function claimId(request) {
   if (!phone) {
     throw new HttpsError("failed-precondition", "Verify your phone number first.");
   }
-  const key = PHONE_KEY.value();
+  const key = secret("FREE_LISTING_PHONE_KEY");
   if (!key) throw new HttpsError("internal", "Free listings are not set up.");
   return crypto.createHmac("sha256", key).update(phone).digest("hex");
 }
 
-exports.claimFreeListing = onCall({maxInstances: 10, secrets: [PHONE_KEY]}, async (request) => {
+exports.claimFreeListing = async (request) => {
   const uid = await requireActiveUser(request);
   const listingId = request.data && request.data.listingId;
   if (typeof listingId !== "string" || !listingId || listingId.includes("/")) {
@@ -58,17 +57,16 @@ exports.claimFreeListing = onCall({maxInstances: 10, secrets: [PHONE_KEY]}, asyn
     return period.until;
   });
   return {active: true, expiresAt: until.toMillis()};
-});
+};
 
 /** Lets the app show the free option only to people who can use it. */
-exports.getFreeListingStatus = onCall({maxInstances: 10, secrets: [PHONE_KEY]},
-    async (request) => {
-      const uid = await requireActiveUser(request);
-      if (!request.auth.token.phone_number) {
-        return {available: false, needsPhone: true, days: FREE_DAYS};
-      }
-      const claims = admin.firestore().collection("free_listing_claims");
-      const [claim, earlier] = await Promise.all([
-        claims.doc(claimId(request)).get(), claims.where("uid", "==", uid).limit(1).get()]);
-      return {available: !claim.exists && earlier.empty, needsPhone: false, days: FREE_DAYS};
-    });
+exports.getFreeListingStatus = async (request) => {
+  const uid = await requireActiveUser(request);
+  if (!request.auth.token.phone_number) {
+    return {available: false, needsPhone: true, days: FREE_DAYS};
+  }
+  const claims = admin.firestore().collection("free_listing_claims");
+  const [claim, earlier] = await Promise.all([
+    claims.doc(claimId(request)).get(), claims.where("uid", "==", uid).limit(1).get()]);
+  return {available: !claim.exists && earlier.empty, needsPhone: false, days: FREE_DAYS};
+};
