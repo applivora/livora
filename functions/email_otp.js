@@ -6,12 +6,11 @@
  */
 const crypto = require("crypto");
 const { HttpsError } = require("firebase-functions/v2/https");
-const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { secret } = require("./secrets");
 
-const EMAIL_SENDER = defineString("EMAIL_SENDER", { default: "livora.app@gmail.com" });
+const EMAIL_SENDER = "livora.app@gmail.com";
 
 const CODE_MINUTES = 10;
 const RESEND_SECONDS = 60;
@@ -140,7 +139,7 @@ async function sendWithBrevo(email, code) {
     headers: { "api-key": secret("BREVO_API_KEY"), "content-type": "application/json" },
     signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
-      sender: { name: "Livora", email: EMAIL_SENDER.value() },
+      sender: { name: "Livora", email: EMAIL_SENDER },
       to: [{ email }],
       subject: `${code} is your Livora code`,
       textContent: `Your Livora code is ${code}. It works for ${CODE_MINUTES} minutes.\n\n` +
