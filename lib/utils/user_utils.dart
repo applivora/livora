@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:buddy/services/contact_service.dart';
 
 class UserUtils {
   /// Get the current user's username from Firebase Auth or Firestore
@@ -29,18 +30,13 @@ class UserUtils {
         }
 
         // If username is not available, try to get from email
-        final email = data?['email'] ?? user.email;
+        final email = user.email;
         if (email != null && email.isNotEmpty) {
           return email.split('@')[0];
         }
       }
     } catch (e) {
       debugPrint('Error fetching username from Firestore: $e');
-    }
-
-    // Fallback to phone number or email from Auth
-    if (user.phoneNumber != null && user.phoneNumber!.isNotEmpty) {
-      return user.phoneNumber!;
     }
 
     if (user.email != null && user.email!.isNotEmpty) {
@@ -60,23 +56,11 @@ class UserUtils {
       return user.phoneNumber!;
     }
 
-    // If not available in Auth, try to get from Firestore
     try {
-      final doc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-
-      if (doc.exists) {
-        final data = doc.data();
-        final phone = data?['phone'];
-        if (phone != null && phone.isNotEmpty) {
-          return phone;
-        }
-      }
+      final phone = (await ContactService.load()).phone;
+      if (phone.isNotEmpty) return phone;
     } catch (e) {
-      debugPrint('Error fetching phone from Firestore: $e');
+      debugPrint('Error fetching phone: $e');
     }
 
     return null;
@@ -92,23 +76,11 @@ class UserUtils {
       return user.email!;
     }
 
-    // If not available in Auth, try to get from Firestore
     try {
-      final doc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-
-      if (doc.exists) {
-        final data = doc.data();
-        final email = data?['email'];
-        if (email != null && email.isNotEmpty) {
-          return email;
-        }
-      }
+      final email = (await ContactService.load()).email;
+      if (email.isNotEmpty) return email;
     } catch (e) {
-      debugPrint('Error fetching email from Firestore: $e');
+      debugPrint('Error fetching email: $e');
     }
 
     return null;

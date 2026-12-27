@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/services/verification_service.dart';
 import 'package:buddy/widgets/email_code_sheet.dart';
+import 'package:buddy/widgets/phone_code_sheet.dart';
 import 'package:buddy/services/firebase_storage_service.dart';
 
 class VerificationSheet extends StatefulWidget {
@@ -186,9 +187,15 @@ class _VerificationSheetState extends State<VerificationSheet> {
                   subtitle:
                       user?.phoneNumber?.isNotEmpty == true
                           ? user!.phoneNumber!
-                          : 'Verified through account signup',
+                          : 'Add your number with a code by SMS',
                   isVerified: status.phoneVerified,
-                  onAction: () {},
+                  onAction: () async {
+                    if (!await showPhoneCodeSheet(context)) return;
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Phone verified.')),
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 _buildVerificationTile(

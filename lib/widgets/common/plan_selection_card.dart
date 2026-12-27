@@ -1,35 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:buddy/config/theme.dart';
 
-/// Common plan duration helper used during payment & listing submission.
-Duration getPlanDuration(String plan) {
-  switch (plan) {
-    case '1Day':
-    case '1_day':
-      return const Duration(days: 1);
-    case '7Day':
-    case '7Days':
-    case '7_days':
-      return const Duration(days: 7);
-    case '15Day':
-    case '15Days':
-    case '15_days':
-      return const Duration(days: 15);
-    case '1Month':
-    case '30Day':
-    case '30Days':
-    case '30_days':
-    case '1MonthService':
-      return const Duration(days: 30);
-    case '3MonthService':
-      return const Duration(days: 90);
-    case '6MonthService':
-      return const Duration(days: 180);
-    default:
-      return const Duration(days: 1);
-  }
-}
-
 /// Unified plan selection card for listing forms.
 class PlanSelectionCard extends StatelessWidget {
   final String planName;

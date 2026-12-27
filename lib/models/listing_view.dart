@@ -437,7 +437,7 @@ String? flatmateMoveIn(Map<String, dynamic> d) {
 ListingView _flatmate(Map<String, dynamic> d) {
   final budget = flatmateBudget(d);
   final moveIn = flatmateMoveIn(d);
-  final age = _s(d['age'] ?? d['ageGroup']);
+  final age = _s(d['age']);
   final photo = _s(d['profilePhotoUrl'] ?? d['profilePhoto']);
   final lifestyle = d['lifestyle'];
   return ListingView(

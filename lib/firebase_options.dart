@@ -70,7 +70,7 @@ class DefaultFirebaseOptions {
         '796925603688-5lprk88iopc4c101vgjlhkrgrukf79uc.apps.googleusercontent.com',
     iosClientId:
         '796925603688-7ilf2994vs7qfmb3qkvltqike72c4sof.apps.googleusercontent.com',
-    iosBundleId: 'com.example.buddy',
+    iosBundleId: 'com.livora.app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
@@ -84,7 +84,7 @@ class DefaultFirebaseOptions {
         '796925603688-5lprk88iopc4c101vgjlhkrgrukf79uc.apps.googleusercontent.com',
     iosClientId:
         '796925603688-7ilf2994vs7qfmb3qkvltqike72c4sof.apps.googleusercontent.com',
-    iosBundleId: 'com.example.buddy',
+    iosBundleId: 'com.livora.app',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(

@@ -13,6 +13,14 @@ class PlanPrice {
 
 /// Listing plan prices, keyed by the plan id sent to the payment function.
 class ListingPlans {
+  /// Price list in `plan_prices` for each listing type, as on the server.
+  static const serviceFor = {
+    'room': 'list_room',
+    'flatmate': 'room_request',
+    'hostel': 'list_hostelpg',
+    'service': 'list_service',
+  };
+
   static const _planKeys = {
     '1 day': '1Day',
     '7 days': '7Day',

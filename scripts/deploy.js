@@ -47,6 +47,7 @@ async function main([name, only]) {
   // Refuse early, before the tests and the question
   checkDeploy(name, projects, { ...state, typed: projects[name] });
   run("npm test", path.join(root, "functions"));
+  run("npm run test:emulator", path.join(root, "functions"));
   run("flutter test");
 
   console.log(`\nCommit ${read("git rev-parse --short HEAD")}${state.dirty ? " plus uncommitted changes" : ""}`);

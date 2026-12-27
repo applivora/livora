@@ -14,7 +14,7 @@ class PrivacyPolicyPage extends StatelessWidget {
       'Your name, phone number or email, and profile photo. What you post: '
           'listings, photos, messages, reviews and reports. Your answers about '
           'area, budget and lifestyle. Your location, only when you allow it. '
-          'Your age, to keep younger members safe.',
+          'Your age, because Livora is only for adults.',
     ),
     (
       'How we use it',
@@ -55,7 +55,9 @@ class PrivacyPolicyPage extends StatelessWidget {
       'Go to Settings, then Delete My Account. It removes your profile, '
           'listings, ID photo and settings. We keep payment records and safety '
           'reports. Messages you sent stay in other people\'s chats, and shared '
-          'homes keep their expense history without your name. Photos uploaded '
+          'homes keep their expense history without your name. If you used your '
+          'free listing, we keep a scrambled code made from your phone number, '
+          'only so the same number cannot get another one. Photos uploaded '
           'by older versions of the app may need a request by email.',
     ),
     (

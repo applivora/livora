@@ -70,26 +70,46 @@ class _ModerationScreenState extends State<ModerationScreen> {
     }
   }
 
-  Future<void> _hideItem(String itemId) async {
+  /// Runs an admin action on the server, then closes the report.
+  Future<void> _act(
+    String reportId,
+    String function,
+    Map<String, dynamic> data,
+  ) async {
     try {
-      await FirebaseFirestore.instance
-          .collection('listings')
-          .doc(itemId)
-          .update({'visibility': false, 'hidden': true});
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Item hidden successfully')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error hiding item: $e')));
-      }
+      await FirebaseFunctions.instance.httpsCallable(function).call(data);
+    } on FirebaseFunctionsException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? 'That did not work')));
+      return;
     }
+    await _updateReportStatus(reportId, 'resolved');
   }
+
+  Future<bool> _confirmSuspend() async =>
+      await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: const Text('Suspend this account?'),
+              content: const Text(
+                'They cannot post, pay or send messages, and their live listings are hidden.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Suspend'),
+                ),
+              ],
+            ),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +217,30 @@ class _ModerationScreenState extends State<ModerationScreen> {
               'Reported: $createdAt',
               style: TextStyle(fontSize: 12, color: Colors.grey[600]),
             ),
+            if (_selectedTab == 'resolved' &&
+                const ['listing', 'user'].contains(report['itemType']))
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed:
+                      () =>
+                          report['itemType'] == 'listing'
+                              ? _act(reportId, 'moderateListing', {
+                                'listingId': itemId,
+                                'action': 'restore',
+                              })
+                              : _act(reportId, 'setUserSuspended', {
+                                'userId': itemId,
+                                'suspended': false,
+                              }),
+                  icon: const Icon(Icons.undo),
+                  label: Text(
+                    report['itemType'] == 'listing'
+                        ? 'Show listing again'
+                        : 'Lift suspension',
+                  ),
+                ),
+              ),
             if (_selectedTab == 'pending') ...[
               const SizedBox(height: 12),
               Row(
@@ -208,18 +252,30 @@ class _ModerationScreenState extends State<ModerationScreen> {
                     label: const Text('Resolve'),
                   ),
                   const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await _hideItem(itemId);
-                      await _updateReportStatus(reportId, 'resolved');
-                    },
-                    icon: const Icon(Icons.visibility_off),
-                    label: const Text('Hide Item'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
+                  if (report['itemType'] == 'listing')
+                    _dangerButton(
+                      icon: Icons.visibility_off,
+                      label: 'Hide listing',
+                      onPressed:
+                          () => _act(reportId, 'moderateListing', {
+                            'listingId': itemId,
+                            'action': 'hide',
+                            'reason': reason,
+                          }),
                     ),
-                  ),
+                  if (report['itemType'] == 'user')
+                    _dangerButton(
+                      icon: Icons.block,
+                      label: 'Suspend user',
+                      onPressed: () async {
+                        if (!await _confirmSuspend()) return;
+                        await _act(reportId, 'setUserSuspended', {
+                          'userId': itemId,
+                          'suspended': true,
+                          'reason': reason,
+                        });
+                      },
+                    ),
                 ],
               ),
             ],
@@ -228,6 +284,20 @@ class _ModerationScreenState extends State<ModerationScreen> {
       ),
     );
   }
+
+  Widget _dangerButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) => ElevatedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon),
+    label: Text(label),
+    style: ElevatedButton.styleFrom(
+      backgroundColor: Colors.red,
+      foregroundColor: Colors.white,
+    ),
+  );
 
   Icon _getReasonIcon(String reason) {
     switch (reason) {

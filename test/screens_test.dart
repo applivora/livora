@@ -109,7 +109,7 @@ void main() {
       isPreview: true,
       flatmateData: {
         'name': 'Ravi',
-        'ageGroup': '16-17',
+        'age': 21,
         'budgetMin': 6000,
         'budgetMax': 9000,
         'moveIn': 'now',

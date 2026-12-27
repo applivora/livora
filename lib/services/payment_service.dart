@@ -88,7 +88,9 @@ class PaymentService {
       if (!context.mounted) return;
       _showLoading(context, "Verifying payment...");
 
-      // 1. Call verify function (signature check)
+      // 1. Ask the server to check the payment with Razorpay. If it cannot
+      // right now, the webhook or the recovery job still finishes the order,
+      // so keep watching it.
       try {
         final callable = FirebaseFunctions.instance.httpsCallable(
           'verifyPaymentSignature',
@@ -98,18 +100,21 @@ class PaymentService {
           'paymentId': paymentId,
           'signature': signature,
         });
-      } catch (e) {
-        if (context.mounted && Navigator.canPop(context)) {
-          Navigator.pop(context);
+      } on FirebaseFunctionsException catch (e) {
+        debugPrint('Payment not confirmed yet: ${e.code}');
+        if (e.code == 'permission-denied') {
+          if (context.mounted && Navigator.canPop(context)) {
+            Navigator.pop(context);
+          }
+          _onFailure?.call('Verification failed: ${e.message}');
+          return;
         }
-        _onFailure?.call('Verification failed: ${e.toString()}');
-        return;
       }
 
       // 2. Poll payment_orders until status is 'completed'
       if (!context.mounted) return;
       Navigator.pop(context); // Hide "Verifying..."
-      _showLoading(context, "Activating your listing...");
+      _showLoading(context, "Activating...");
 
       const maxAttempts = 20; // 20 seconds max
       for (int i = 0; i < maxAttempts; i++) {
@@ -146,12 +151,12 @@ class PaymentService {
 
             _onSuccess?.call(paymentId);
             return;
-          } else if (status == 'failed') {
+          } else if (orderDoc.data()?['needsReview'] == true) {
             if (context.mounted && Navigator.canPop(context)) {
               Navigator.pop(context);
             }
             _onFailure?.call(
-              "Payment received but activation failed. Please contact support.",
+              "Payment received. Our team needs to check it before activating.",
             );
             return;
           }
@@ -169,7 +174,7 @@ class PaymentService {
         Navigator.pop(context);
       }
       _onFailure?.call(
-        "Payment successful! Your listing will activate within a few minutes. If not, please contact support with order ID: $_currentOrderDocId",
+        "Payment successful! It will activate within 15 minutes. If not, please contact support with order ID: $_currentOrderDocId",
       );
     } catch (e) {
       if (context.mounted && Navigator.canPop(context)) {

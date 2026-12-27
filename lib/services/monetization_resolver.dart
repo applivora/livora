@@ -127,7 +127,7 @@ class MonetizationResolver extends ChangeNotifier {
       }
 
       // Check if premium (has active subscription)
-      final hasPremium = await _checkHasPremiumSubscription(userData);
+      final hasPremium = await _checkHasPremiumSubscription();
       if (hasPremium) {
         debugPrint('🔴 MonetizationResolver: Premium user → NO ADS');
         _updateCache(
@@ -176,9 +176,7 @@ class MonetizationResolver extends ChangeNotifier {
   }
 
   /// Check if user has premium subscription
-  Future<bool> _checkHasPremiumSubscription(
-    Map<String, dynamic> userData,
-  ) async {
+  Future<bool> _checkHasPremiumSubscription() async {
     try {
       final user = _auth.currentUser;
       if (user == null) return false;
@@ -213,23 +211,8 @@ class MonetizationResolver extends ChangeNotifier {
         }
 
         final expiry = parseExpiry(data['expiresAt']);
-        if (expiry == null || expiry.isAfter(now)) {
+        if (expiry != null && expiry.isAfter(now)) {
           return true;
-        }
-      }
-
-      // Fallback: Check legacy plans array
-      if (userData.containsKey('plans')) {
-        final plansRaw = userData['plans'];
-        if (plansRaw is List) {
-          for (final plan in plansRaw) {
-            if (plan is Map && plan['expiresAt'] != null) {
-              final expiry = parseExpiry(plan['expiresAt']);
-              if (expiry != null && expiry.isAfter(now)) {
-                return true;
-              }
-            }
-          }
         }
       }
 

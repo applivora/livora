@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,8 @@ import 'package:buddy/config/launch_cities.dart';
 import 'package:buddy/config/livora_tokens.dart';
 import 'package:buddy/screens/payment/payment_success_page.dart';
 import 'package:buddy/services/analytics_service.dart';
+import 'package:buddy/services/contact_service.dart';
+import 'package:buddy/services/free_listing_service.dart';
 import 'package:buddy/services/listing_plans.dart';
 import 'package:buddy/services/payment_service.dart';
 import 'package:buddy/services/rate_limit_service.dart';
@@ -24,6 +27,7 @@ import 'package:buddy/widgets/livora/lv_chip_group.dart';
 import 'package:buddy/widgets/livora/lv_money_field.dart';
 import 'package:buddy/widgets/livora/lv_step_scaffold.dart';
 import 'package:buddy/widgets/location_autocomplete_field.dart';
+import 'package:buddy/widgets/phone_code_sheet.dart';
 
 class FormStep {
   final String title;
@@ -72,6 +76,7 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
   String _initial = '';
   Map<String, PlanPrice> _plans = {};
   bool _plansFailed = false;
+  FreeListingOffer _free = const FreeListingOffer();
 
   String get _draftKey =>
       'draft_${type}_v1_${FirebaseAuth.instance.currentUser?.uid ?? ''}';
@@ -86,6 +91,7 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadPlans();
+    _loadFreeOffer();
     _start();
   }
 
@@ -192,6 +198,15 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
     }
   }
 
+  Future<void> _loadFreeOffer() async {
+    try {
+      final offer = await FreeListingService.offer();
+      if (mounted) setState(() => _free = offer);
+    } catch (e) {
+      debugPrint('Could not check the free listing: $e'); // Paying still works
+    }
+  }
+
   String get _plan => answers.string('plan') ?? '1Day';
 
   // ---- navigation ----
@@ -252,8 +267,8 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
         'position': GeoFlutterFire().point(latitude: lat, longitude: lng).data,
       'createdAt': Timestamp.fromDate(now),
       'selectedPlan': _plan,
-      'expiryDate': Timestamp.fromDate(now.add(getPlanDuration(_plan))),
-      'visibility': false, // The server turns this on after payment
+      'status': 'draft',
+      'visibility': false, // Only the server publishes, after payment
       'paymentStatus': 'pending',
       ...await listingFields(),
     };
@@ -308,9 +323,23 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
     );
   }
 
-  Future<void> _post() async {
+  Future<void> _postFree() async {
     if (!_checkEverything()) return;
-    if ((_plans[_plan]?.payable ?? 0) <= 0) {
+    if (_free.needsPhone) {
+      if (!await showPhoneCodeSheet(context)) return;
+      await _loadFreeOffer();
+      if (!mounted) return;
+      if (!_free.available) {
+        _say('This phone number has already had its free listing.');
+        return;
+      }
+    }
+    await _post(free: true);
+  }
+
+  Future<void> _post({bool free = false}) async {
+    if (!_checkEverything()) return;
+    if (!free && (_plans[_plan]?.payable ?? 0) <= 0) {
       _say('This plan is not available. Pick another.');
       return;
     }
@@ -341,6 +370,10 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
       await _saveDraft();
       _rememberPhone();
       if (!mounted) return;
+      if (free) {
+        await FreeListingService.claim(listingId);
+        return _succeeded();
+      }
       await PaymentService().initiatePayment(
         context: context,
         planId: _plan,
@@ -349,6 +382,12 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
         onSuccess: (_) => _succeeded(),
         onFailure: _failed,
       );
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('Could not post listing: ${e.code}');
+      _say(e.code == 'internal' || e.message == null
+          ? 'Could not post. Try again.'
+          : e.message!);
+      _loadFreeOffer();
     } catch (e) {
       debugPrint('Could not post listing: $e');
       _say('Could not post. Check your connection and try again.');
@@ -397,10 +436,7 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
     try {
       final saved = await UserUtils.getCurrentUserPhone();
       if (saved != null && saved.isNotEmpty) return;
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(FirebaseAuth.instance.currentUser!.uid)
-          .set({'phone': '+91$phone'}, SetOptions(merge: true));
+      await ContactService.save(phone: '+91$phone');
     } catch (e) {
       debugPrint('Could not save phone: $e');
     }
@@ -695,8 +731,14 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
               price == null
                   ? 'Post'
                   : 'Pay ₹${formatIndian(price.round())} and post',
-          onPressed: price == null ? null : _post,
+          onPressed: price == null ? null : () => _post(),
         ),
+        if (_free.isShown)
+          LvButton(
+            label: 'Post free for ${_free.days} days',
+            style: LvButtonStyle.secondary,
+            onPressed: _postFree,
+          ),
         LvButton(
           label: 'Preview',
           style: LvButtonStyle.text,
@@ -719,6 +761,15 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
               helperText: 'Shown on your listing. Leave empty for chat only.',
               errorText: errors['phone'],
             ),
+          ),
+          gap,
+        ],
+        if (_free.isShown) ...[
+          Text(
+            'Your first listing can be free for ${_free.days} days. '
+            '${_free.needsPhone ? 'Verify your phone to use it. ' : ''}'
+            'You get one per phone number.',
+            style: context.tokens.body,
           ),
           gap,
         ],

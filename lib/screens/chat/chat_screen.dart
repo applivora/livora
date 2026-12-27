@@ -171,8 +171,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// False when the monthly free chats are used up. The typed text is kept.
   Future<bool> _mayStart() async {
     if (_access?.isNew == false) return true;
-    await _loadAccess(); // A plan may have been bought since the chat opened
-    if (_access?.allowed ?? true) return true;
+    final access = await ChatAccessService.start(widget.otherUserId);
+    if (mounted) setState(() => _access = access);
+    if (access.allowed) return true;
     if (mounted) {
       await showModalBottomSheet(
         context: context,
@@ -190,13 +191,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (access?.isNew ?? false) {
       setState(() => _access = const ChatAccess(isNew: false));
       _logChatStarted();
-      if (access!.remaining != null) {
-        ChatAccessService.recordStart(widget.otherUserId).catchError((
-          Object e,
-        ) {
-          debugPrint('Could not record free chat: $e');
-        });
-      }
     }
     await maybeAskForNotifications(context);
   }
@@ -244,7 +238,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickAndSendImage(ImageSource source) async {
     try {
-      if (!await _mayStart()) return;
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
@@ -252,6 +245,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         maxWidth: 1280,
       );
       if (picked == null) return;
+      if (!await _mayStart()) return;
 
       setState(() => _isUploadingImage = true);
 

@@ -85,7 +85,6 @@ class OptimizedChatService {
           content: content,
           timestamp: now,
         ),
-        notificationText: content,
       );
     } catch (e) {
       debugPrint('Error sending message: $e');
@@ -116,7 +115,6 @@ class OptimizedChatService {
           imageUrl: imageUrl,
           messageType: 'image',
         ),
-        notificationText: '📷 Photo',
       );
     } catch (e) {
       debugPrint('Error sending image message: $e');
@@ -126,10 +124,7 @@ class OptimizedChatService {
 
   /// Write the message, the room metadata and both users' chat-list entries
   /// in one atomic update, then notify the receiver.
-  Future<void> _deliverMessage(
-    ChatMessage message, {
-    required String notificationText,
-  }) async {
+  Future<void> _deliverMessage(ChatMessage message) async {
     final senderId = message.senderId;
     final receiverId = message.receiverId;
     final chatRoomId = chatRoomIdFor(senderId, receiverId);
@@ -164,11 +159,7 @@ class OptimizedChatService {
 
     // Trigger server-side notification (skip on web)
     if (!kIsWeb) {
-      await _triggerServerNotification(
-        receiverId,
-        notificationText,
-        chatRoomId,
-      );
+      await _triggerServerNotification(receiverId);
     }
   }
 
@@ -436,19 +427,11 @@ class OptimizedChatService {
   }
 
   /// Trigger server notification
-  Future<void> _triggerServerNotification(
-    String receiverId,
-    String message,
-    String chatRoomId,
-  ) async {
+  Future<void> _triggerServerNotification(String receiverId) async {
     try {
       final functions = FirebaseFunctions.instance;
       await functions.httpsCallable('sendChatNotification').call({
         'receiverId': receiverId,
-        'senderId': currentUserId,
-        'senderName': _auth.currentUser?.displayName ?? 'User',
-        'message': message,
-        'chatRoomId': chatRoomId,
       });
     } catch (e) {
       debugPrint('Error triggering server notification: $e');

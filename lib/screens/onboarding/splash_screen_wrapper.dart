@@ -4,14 +4,14 @@ import 'package:buddy/screens/home/home_page.dart';
 import 'package:buddy/screens/onboarding/flow/name_screen.dart';
 import 'package:buddy/screens/onboarding/flow/post_signup.dart';
 import 'package:buddy/screens/onboarding/splash_screen.dart';
+import 'package:buddy/screens/settings/privacy_page.dart' show supportEmail;
 import 'package:buddy/services/account_service.dart';
-import 'package:buddy/services/age_service.dart';
 import 'package:buddy/widgets/list_room_form.dart';
 import 'package:buddy/services/onboarding_store.dart';
 import 'package:buddy/widgets/livora/lv_button.dart';
 import 'package:buddy/widgets/livora/lv_empty_state.dart';
 
-enum _Stage { checking, failed, name, afterSignup, home }
+enum _Stage { checking, failed, suspended, name, afterSignup, home }
 
 /// Routes a signed-in user: name entry, the post sign-up step, or home.
 class SplashScreenWrapper extends StatefulWidget {
@@ -36,9 +36,13 @@ class _SplashScreenWrapperState extends State<SplashScreenWrapper> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return; // AuthStateHandler takes over
     try {
-      final exists = await AccountService.hasProfile(user.uid);
-      AgeService.applyForCurrentUser();
+      final account = await AccountService.state(user.uid);
+      final exists = account.hasProfile;
       if (!mounted) return;
+      if (account.suspended) {
+        setState(() => _stage = _Stage.suspended);
+        return;
+      }
       if (exists) {
         // Signing out later must not replay onboarding
         await OnboardingStore.markSeen();
@@ -87,6 +91,17 @@ class _SplashScreenWrapperState extends State<SplashScreenWrapper> {
         title: "Can't reach Livora",
         message: 'Check your connection and try again.',
         action: LvButton(label: 'Retry', onPressed: _check),
+      ),
+    ),
+    _Stage.suspended => Scaffold(
+      body: LvEmptyState(
+        emoji: '🔒',
+        title: 'Your account is suspended',
+        message: 'If you think this is a mistake, email $supportEmail.',
+        action: LvButton(
+          label: 'Sign out',
+          onPressed: () => FirebaseAuth.instance.signOut(),
+        ),
       ),
     ),
     _Stage.name => NameScreen(onDone: _named),

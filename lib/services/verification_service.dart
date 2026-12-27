@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:buddy/services/contact_service.dart';
 
 class VerificationStatus {
   final bool emailVerified;
@@ -26,7 +29,7 @@ class VerificationStatus {
   String get badgeBasis {
     if (idVerified) return idReviewed ? 'ID reviewed' : 'ID uploaded';
     if (emailVerified) return 'Email verified';
-    if (phoneVerified) return 'Phone added';
+    if (phoneVerified) return 'Phone verified';
     return 'Not verified';
   }
 }
@@ -61,9 +64,7 @@ class VerificationService {
       final data = doc.data() ?? {};
       return VerificationStatus(
         emailVerified: data['emailVerified'] == true,
-        phoneVerified:
-            data['phoneVerified'] == true ||
-            (data['phone'] != null && data['phone'].toString().isNotEmpty),
+        phoneVerified: data['phoneVerified'] == true,
         idVerified: data['idVerified'] == true,
         idStatus: data['idStatus'] ?? 'none',
         idReviewed: data['idReviewedAt'] != null,
@@ -121,6 +122,58 @@ class VerificationService {
     } else {
       await user.verifyBeforeUpdateEmail(email);
     }
+  }
+
+  /// Texts a code to [phone]. Returns the ID to check it with, or null when
+  /// Android confirmed the number by itself.
+  Future<String?> requestPhoneCode(String phone) {
+    final result = Completer<String?>();
+    void fail(Object e) {
+      if (!result.isCompleted) result.completeError(e);
+    }
+
+    _auth
+        .verifyPhoneNumber(
+          phoneNumber: phone,
+          verificationCompleted: (credential) async {
+            if (result.isCompleted) return; // The code is being typed in
+            try {
+              await _linkPhone(credential);
+              if (!result.isCompleted) result.complete(null);
+            } catch (e) {
+              fail(e);
+            }
+          },
+          verificationFailed: fail,
+          codeSent: (id, _) {
+            if (!result.isCompleted) result.complete(id);
+          },
+          codeAutoRetrievalTimeout: (_) {},
+        )
+        .catchError(fail);
+    return result.future;
+  }
+
+  Future<void> verifyPhoneCode(String verificationId, String code) =>
+      _linkPhone(
+        PhoneAuthProvider.credential(
+          verificationId: verificationId,
+          smsCode: code,
+        ),
+      );
+
+  /// Adds the number to this account. Signing in with it instead would switch
+  /// to another account.
+  Future<void> _linkPhone(PhoneAuthCredential credential) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Not signed in');
+    await user.linkWithCredential(credential);
+    await user.reload();
+    await _auth.currentUser?.getIdToken(true); // Rules check the phone number
+    await _firestore.collection('users').doc(user.uid).set({
+      'phoneVerified': true,
+    }, SetOptions(merge: true));
+    await ContactService.save(phone: _auth.currentUser?.phoneNumber);
   }
 
   /// Queues an ID document for admin review. The document link is kept in a

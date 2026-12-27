@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:buddy/models/onboarding_draft.dart';
 import 'package:buddy/services/analytics_service.dart';
+import 'package:buddy/services/contact_service.dart';
 import 'package:buddy/services/onboarding_store.dart';
 import 'package:buddy/services/user_repository.dart';
 
@@ -35,9 +36,13 @@ class AccountService {
     return result.user != null;
   }
 
-  static Future<bool> hasProfile(String uid) async {
+  static Future<({bool hasProfile, bool suspended})> state(String uid) async {
     final doc = await _userRef(uid).get().timeout(const Duration(seconds: 10));
-    return (doc.data()?['username'] ?? '').toString().trim().isNotEmpty;
+    final data = doc.data();
+    return (
+      hasProfile: (data?['username'] ?? '').toString().trim().isNotEmpty,
+      suspended: data?['accountStatus'] == 'suspended',
+    );
   }
 
   /// Creates or completes the user document, including onboarding answers.
@@ -51,14 +56,14 @@ class AccountService {
     await ref.set({
       'userId': user.uid,
       'username': name,
-      if (user.email != null) 'email': user.email,
-      if (user.phoneNumber != null) 'phone': user.phoneNumber,
+      if (user.phoneNumber != null) 'phoneVerified': true,
       if (!existing.exists) 'profileImageUrl': user.photoURL ?? '',
       if (!existing.exists) 'accountStatus': 'active',
       if (!existing.exists) 'createdAt': DateTime.now().toIso8601String(),
       if (prefs.isNotEmpty)
         'prefs': {...prefs, 'updatedAt': FieldValue.serverTimestamp()},
     }, SetOptions(merge: true));
+    await ContactService.save(email: user.email, phone: user.phoneNumber);
     await user.updateDisplayName(name);
     final method =
         user.providerData.any((p) => p.providerId == 'google.com')

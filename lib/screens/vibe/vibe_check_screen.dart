@@ -47,7 +47,7 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
       final mine = await VibeProfileService().mine();
       final age = await AgeService.age();
       if (!mounted) return;
-      _knownAge = age;
+      _knownAge = (age ?? 0) >= kMinimumAge ? age : null;
       if (mine != null) {
         _hasProfile = true;
         _answers.addAll(mine.answers);
@@ -72,9 +72,9 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
   Future<void> _start() async {
     if (_knownAge == null) {
       final age = int.tryParse(_age.text.trim());
-      if (age == null || age < kMinFlatmateAge || age > 100) {
+      if (age == null || age < kMinimumAge || age > 100) {
         setState(
-          () => _ageError = 'You need to be $kMinFlatmateAge or older',
+          () => _ageError = 'You need to be $kMinimumAge or older',
         );
         return;
       }

@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:buddy/config/age.dart';
 import 'package:buddy/config/livora_tokens.dart';
@@ -29,11 +28,6 @@ class _RoomRequestFormState extends ListingFormState<RoomRequestForm> {
   int get maxPhotos => 1;
 
   int? get _age => int.tryParse(answers.trimmed('age'));
-  bool get _minor => _age != null && isMinorAge(_age!);
-
-  /// Posts by 16-17s carry no phone number.
-  @override
-  bool get showPhone => !_minor;
 
   @override
   Future<void> prefill() async {
@@ -117,8 +111,8 @@ class _RoomRequestFormState extends ListingFormState<RoomRequestForm> {
       title: 'About you',
       validate:
           () => {
-            if (_age == null || _age! < kMinFlatmateAge || _age! > 100)
-              'age': 'You need to be $kMinFlatmateAge or older',
+            if (_age == null || _age! < kMinimumAge || _age! > 100)
+              'age': 'You need to be $kMinimumAge or older',
             if (answers.string('gender') == null) 'gender': 'Pick one',
             if (answers.string('flatmateGender') == null)
               'flatmateGender': 'Pick one',
@@ -135,7 +129,6 @@ class _RoomRequestFormState extends ListingFormState<RoomRequestForm> {
               'age',
               'Age',
               digits: true,
-              helper: 'Under 18? Your exact age and phone stay hidden.',
             ),
             ListingFormState.gap,
             choice('gender', 'You are', const {
@@ -200,10 +193,8 @@ class _RoomRequestFormState extends ListingFormState<RoomRequestForm> {
               ? bio
               : 'Budget ₹${formatIndian(min)} to ₹${formatIndian(max)} a month.',
       'name': await UserUtils.getCurrentUsername(),
-      'email': FirebaseAuth.instance.currentUser?.email ?? '',
-      if (!_minor) 'phone': phone,
-      if (!_minor) 'age': age,
-      if (_minor) 'ageGroup': '16-17',
+      'phone': phone,
+      'age': age,
       'gender': answers.string('gender'),
       if (answers.string('occupation') case final value?) 'occupation': value,
       'preferredFlatmateGender': answers.string('flatmateGender'),

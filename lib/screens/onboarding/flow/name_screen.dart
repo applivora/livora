@@ -19,6 +19,7 @@ class _NameScreenState extends State<NameScreen> {
     text: FirebaseAuth.instance.currentUser?.displayName ?? '',
   );
   String? _error;
+  bool _adult = false;
 
   @override
   void dispose() {
@@ -30,6 +31,10 @@ class _NameScreenState extends State<NameScreen> {
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Enter your name');
+      return;
+    }
+    if (!_adult) {
+      setState(() => _error = 'Livora is only for people aged 18 or older');
       return;
     }
     try {
@@ -54,6 +59,17 @@ class _NameScreenState extends State<NameScreen> {
         textCapitalization: TextCapitalization.words,
         maxLength: 60,
         decoration: InputDecoration(labelText: 'Name', errorText: _error),
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('I am 18 or older'),
+        value: _adult,
+        onChanged:
+            (value) => setState(() {
+              _adult = value ?? false;
+              _error = null;
+            }),
       ),
     ],
   );

@@ -118,29 +118,13 @@ class MembershipService {
             }
 
             final expiresAt = parseExpiry(subData['expiresAt']);
-            if (expiresAt == null || expiresAt.isAfter(now)) {
+            if (expiresAt != null && expiresAt.isAfter(now)) {
               hasActivePlan = true;
               break;
             }
           }
         } catch (e) {
           debugPrint('Error querying subscriptions in MembershipService: $e');
-        }
-      }
-
-      // 3. BACKWARD COMPATIBILITY: Check old plans array
-      if (!hasActivePlan && data != null && data.containsKey('plans')) {
-        final plansRaw = data['plans'];
-        if (plansRaw is List) {
-          for (final plan in plansRaw) {
-            if (plan is Map) {
-              final expiresAt = parseExpiry(plan['expiresAt']);
-              if (expiresAt != null && expiresAt.isAfter(now)) {
-                hasActivePlan = true;
-                break;
-              }
-            }
-          }
         }
       }
 
@@ -211,44 +195,6 @@ class MembershipService {
     });
   }
 
-  /// Update user's premium plan after successful payment
-  Future<void> updatePremiumPlan({
-    required String planName,
-    required int durationInDays,
-    required String paymentId,
-    required double amount,
-  }) async {
-    final user = _auth.currentUser;
-    if (user == null) throw Exception('User not authenticated');
-
-    try {
-      final expiresAt = DateTime.now().add(Duration(days: durationInDays));
-
-      final planData = {
-        'name': planName,
-        'expiresAt': Timestamp.fromDate(expiresAt),
-        'purchasedAt': Timestamp.now(),
-        'paymentId': paymentId,
-        'amount': amount,
-        'status': 'active',
-      };
-
-      // Update user document with new plan
-      await _firestore.collection('users').doc(user.uid).update({
-        'plans': FieldValue.arrayUnion([planData]),
-        'lastMembershipUpdate': Timestamp.now(),
-      });
-
-      // Clear cache and refresh status
-      await refreshMembershipStatus();
-
-      debugPrint('Premium plan updated successfully: $planName');
-    } catch (e) {
-      debugPrint('Error updating premium plan: $e');
-      throw Exception('Failed to update premium plan: $e');
-    }
-  }
-
   /// Get user's current premium plan details (returns highest tier active plan)
   Future<Map<String, dynamic>?> getCurrentPlan() async {
     final user = _auth.currentUser;
@@ -297,7 +243,7 @@ class MembershipService {
         }
 
         final expiresAt = parseExpiry(data['expiresAt']);
-        if (expiresAt != null && expiresAt.isBefore(now)) {
+        if (expiresAt == null || expiresAt.isBefore(now)) {
           continue;
         }
 
@@ -308,56 +254,15 @@ class MembershipService {
           if (planIndex > highestPlanIndex) {
             highestPlanIndex = planIndex;
           }
-          final effectiveExpiry =
-              expiresAt ?? now.add(const Duration(days: 30));
           final normalizedPlanId = _normalizePlanId(planName);
           highestPlan = {
             'name': _normalizePlanName(planName),
             'planId': normalizedPlanId, // Add planId field
-            'expiresAt': effectiveExpiry,
-            'daysRemaining': effectiveExpiry.difference(now).inDays,
+            'expiresAt': expiresAt,
+            'daysRemaining': expiresAt.difference(now).inDays,
             'purchasedAt': data['purchasedAt'],
             'status': data['status'] ?? 'active',
           };
-        }
-      }
-
-      // BACKWARD COMPATIBILITY: Check old plans array
-      final userDoc = await _firestore.collection('users').doc(user.uid).get();
-      if (userDoc.exists) {
-        final data = userDoc.data();
-        if (data != null && data.containsKey('plans')) {
-          final plansRaw = data['plans'];
-          if (plansRaw is List) {
-            for (final plan in plansRaw) {
-              if (plan is Map) {
-                try {
-                  final expiresAt = parseExpiry(plan['expiresAt']);
-                  if (expiresAt != null && expiresAt.isAfter(now)) {
-                    final planName = plan['name'] ?? 'Premium Plan';
-                    final planIndex = planHierarchy.indexOf(planName);
-
-                    if (planIndex > highestPlanIndex || highestPlan == null) {
-                      if (planIndex > highestPlanIndex) {
-                        highestPlanIndex = planIndex;
-                      }
-                      final normalizedPlanId = _normalizePlanId(planName);
-                      highestPlan = {
-                        ...plan,
-                        'name': _normalizePlanName(planName),
-                        'planId': normalizedPlanId,
-                        'expiresAt': expiresAt,
-                        'daysRemaining': expiresAt.difference(now).inDays,
-                      };
-                    }
-                  }
-                } catch (e) {
-                  debugPrint('Error parsing plan expiry date: $e');
-                  continue;
-                }
-              }
-            }
-          }
         }
       }
 
@@ -407,57 +312,6 @@ class MembershipService {
         if (planName.startsWith('plan_')) return planName;
         // Otherwise, convert to plan_ format
         return 'plan_${planName.toLowerCase().replaceAll(' ', '_')}';
-    }
-  }
-
-  /// Cancel user's premium membership
-  Future<void> cancelMembership() async {
-    final user = _auth.currentUser;
-    if (user == null) throw Exception('User not authenticated');
-
-    try {
-      // Get current plans
-      final userDoc = await _firestore.collection('users').doc(user.uid).get();
-      if (!userDoc.exists) return;
-
-      final data = userDoc.data();
-      if (data == null || !data.containsKey('plans')) return;
-
-      final plansRaw = data['plans'];
-      if (plansRaw is! List) return;
-
-      // Filter out active plans
-      final now = DateTime.now();
-      final updatedPlans = <Map<String, dynamic>>[];
-
-      for (final plan in plansRaw) {
-        if (plan is Map<String, dynamic>) {
-          if (plan['expiresAt'] != null) {
-            final expiresAt = (plan['expiresAt'] as Timestamp).toDate();
-            if (expiresAt.isBefore(now)) {
-              // Keep expired plans for history
-              updatedPlans.add(plan);
-            }
-          } else {
-            // Keep plans without expiry
-            updatedPlans.add(plan);
-          }
-        }
-      }
-
-      // Update user document
-      await _firestore.collection('users').doc(user.uid).update({
-        'plans': updatedPlans,
-        'lastMembershipUpdate': Timestamp.now(),
-      });
-
-      // Refresh status
-      await refreshMembershipStatus();
-
-      debugPrint('Membership cancelled successfully');
-    } catch (e) {
-      debugPrint('Error cancelling membership: $e');
-      throw Exception('Failed to cancel membership: $e');
     }
   }
 

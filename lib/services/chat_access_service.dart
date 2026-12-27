@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:buddy/models/chat_quota.dart';
@@ -19,7 +20,7 @@ class ChatAccess {
 
 /// Decides who may start a conversation. Reading and replying are always free.
 ///
-/// This is a soft limit: the count lives in a document its owner can write.
+/// [check] is only for showing the limit. [start] is what decides.
 class ChatAccessService {
   static DocumentReference<Map<String, dynamic>> _quotaRef(String uid) =>
       FirebaseFirestore.instance
@@ -52,21 +53,24 @@ class ChatAccessService {
     );
   }
 
-  /// Call once the first message of a counted conversation has been sent.
-  static Future<void> recordStart(String otherUid) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    final ref = _quotaRef(uid);
-    final remaining = await FirebaseFirestore.instance.runTransaction((
-      tx,
-    ) async {
-      final quota = ChatQuota.read(
-        (await tx.get(ref)).data(),
-        DateTime.now(),
-      ).started(otherUid);
-      tx.set(ref, quota.toMap());
-      return quota.remaining;
-    });
-    await AnalyticsService.log('free_chat_used', {'remaining': remaining});
+  /// Asks the server to open the conversation. It counts new ones, and the
+  /// chat rules refuse messages in a conversation it has not opened.
+  static Future<ChatAccess> start(String otherUid) async {
+    try {
+      final result = await FirebaseFunctions.instance
+          .httpsCallable('startChat')
+          .call<Map<Object?, Object?>>({'otherUserId': otherUid});
+      final remaining = (result.data['remaining'] as num?)?.toInt();
+      if (remaining != null) {
+        AnalyticsService.log('free_chat_used', {'remaining': remaining});
+      }
+      return ChatAccess(
+        isNew: result.data['isNew'] == true,
+        remaining: remaining,
+      );
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code != 'resource-exhausted') rethrow;
+      return const ChatAccess(isNew: true, remaining: 0, allowed: false);
+    }
   }
 }

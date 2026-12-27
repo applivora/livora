@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 // Global navigator key for handling notification navigation
@@ -62,6 +61,13 @@ class FirebaseApi {
     }
   }
 
+  DocumentReference<Map<String, dynamic>> _device(String uid) =>
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('private')
+          .doc('device');
+
   // Update user's online status in Firestore
   Future<void> _updateUserOnlineStatus(String? chatRoomId) async {
     try {
@@ -72,9 +78,12 @@ class FirebaseApi {
             .doc(user.uid)
             .update({
               'isOnline': chatRoomId != null,
-              'currentChatRoom': chatRoomId,
               'lastSeen': FieldValue.serverTimestamp(),
             });
+        // Private: who someone is talking to is nobody else's business
+        await _device(user.uid).set({
+          'currentChatRoom': chatRoomId,
+        }, SetOptions(merge: true));
       }
     } catch (e) {
       debugPrint('Error updating user online status: $e');
@@ -255,18 +264,8 @@ class FirebaseApi {
 
       final user = _auth.currentUser;
       if (user != null) {
-        // Save to Realtime Database with timeout
-        await _database
-            .child('users')
-            .child(user.uid)
-            .update({
-              'fcmToken': token,
-              'lastTokenUpdate': DateTime.now().millisecondsSinceEpoch,
-            })
-            .timeout(const Duration(seconds: 5));
-
-        // Save to Firestore for Cloud Functions
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        // Read by the notification function only
+        await _device(user.uid).set({
           'fcmToken': token,
           'lastTokenUpdate': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
@@ -575,34 +574,6 @@ class FirebaseApi {
       setCurrentChatRoom(null);
       setChatScreenState(false);
       clearAllNotifications();
-    }
-  }
-
-  // Public methods for external use
-  Future<void> sendChatNotification({
-    required String receiverId,
-    required String senderName,
-    required String message,
-    required String chatRoomId,
-  }) async {
-    try {
-      debugPrint('Sending chat notification to $receiverId');
-
-      // Send notification directly via Cloud Function without saving to Firestore
-      final functions = FirebaseFunctions.instance;
-      final callable = functions.httpsCallable('sendChatNotification');
-
-      await callable.call({
-        'receiverId': receiverId,
-        'senderId': _auth.currentUser?.uid,
-        'senderName': senderName,
-        'message': message,
-        'chatRoomId': chatRoomId,
-      });
-
-      debugPrint('Chat notification sent successfully');
-    } catch (e) {
-      debugPrint('Error in sendChatNotification: $e');
     }
   }
 

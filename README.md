@@ -164,6 +164,9 @@ flutter analyze
 # Run Flutter unit and widget tests
 flutter test
 
+# Test the security rules and payment functions on local emulators (made-up data)
+cd functions && npm run test:emulator
+
 # Run ESLint on Cloud Functions backend
 cd functions
 npm run lint

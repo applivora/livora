@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:buddy/services/contact_service.dart';
 import 'package:buddy/config/livora_tokens.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
@@ -68,12 +69,14 @@ class _EditProfilePageState extends State<EditProfilePage>
             .collection('users')
             .doc(user.uid)
             .get();
+    final contact = await ContactService.load();
+    if (!mounted) return;
     if (doc.exists) {
       final data = doc.data()!;
       setState(() {
         _nameController.text = data['username'] ?? '';
-        _emailController.text = data['email'] ?? '';
-        _phoneController.text = data['phone'] ?? '';
+        _emailController.text = contact.email;
+        _phoneController.text = contact.phone;
         _profileImageUrlFromFirestore = data['profileImageUrl'] ?? '';
       });
     }
@@ -180,8 +183,6 @@ class _EditProfilePageState extends State<EditProfilePage>
 
     final data = {
       'username': _nameController.text,
-      'email': _emailController.text,
-      'phone': _phoneController.text,
       if (profileImageUrl != null) 'profileImageUrl': profileImageUrl,
     };
 
@@ -190,6 +191,10 @@ class _EditProfilePageState extends State<EditProfilePage>
           .collection('users')
           .doc(user.uid)
           .set(data, SetOptions(merge: true));
+      await ContactService.save(
+        email: _emailController.text,
+        phone: _phoneController.text,
+      );
 
       setState(() => _isLoading = false);
 

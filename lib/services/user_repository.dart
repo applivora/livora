@@ -301,8 +301,7 @@ class UserRepository {
           }
 
           final expiryDate = parseExpiry(data['expiresAt']);
-          // If no expiry date is specified or expiry date is in the future, it is active
-          if (expiryDate == null || expiryDate.isAfter(now)) {
+          if (expiryDate != null && expiryDate.isAfter(now)) {
             return true;
           }
         }
@@ -310,7 +309,7 @@ class UserRepository {
         debugPrint('Error checking subscriptions subcollection: $e');
       }
 
-      // 2. Check user document fields (accountStatus and legacy plans array)
+      // 2. Check user document fields (accountStatus)
       // isPremium is not checked: it is set on purchase but never cleared on expiry.
       try {
         final userDoc =
@@ -326,18 +325,6 @@ class UserRepository {
             return true;
           }
 
-          // Legacy plans array
-          if (userData.containsKey('plans') && userData['plans'] is List) {
-            final plansRaw = userData['plans'] as List;
-            for (final plan in plansRaw) {
-              if (plan is Map) {
-                final expiryDate = parseExpiry(plan['expiresAt']);
-                if (expiryDate != null && expiryDate.isAfter(now)) {
-                  return true;
-                }
-              }
-            }
-          }
         }
       } catch (e) {
         debugPrint('Error checking user document for active plan: $e');

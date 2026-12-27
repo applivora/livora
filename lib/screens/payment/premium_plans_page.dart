@@ -146,26 +146,6 @@ class _PremiumPlansPageState extends State<PremiumPlansPage> {
         });
       }
 
-      // Then, check the old plans array (backward compatibility)
-      final userDoc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-
-      if (userDoc.exists &&
-          userDoc.data() != null &&
-          userDoc.data()!.containsKey('plans')) {
-        final plansRaw = userDoc['plans'];
-        if (plansRaw is List) {
-          for (final plan in plansRaw) {
-            if (plan is Map<String, dynamic>) {
-              combinedPlans.add(plan);
-            }
-          }
-        }
-      }
-
       setState(() {
         userPlans = combinedPlans;
         loading = false;

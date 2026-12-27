@@ -7,11 +7,13 @@ import 'package:buddy/screens/details/flatmate_details.dart';
 import 'package:buddy/widgets/action_sheet.dart';
 import 'package:buddy/models/listing_view.dart';
 import 'package:buddy/widgets/listing/listing_detail_page.dart';
-import 'package:buddy/services/optimized_data_service.dart';
 import 'package:buddy/services/optimized_image_service.dart';
 import 'package:buddy/services/performance_monitor_service.dart';
 import 'package:buddy/config/theme.dart';
-import 'package:buddy/widgets/common/plan_selection_card.dart';
+import 'package:buddy/models/listing_status.dart';
+import 'package:buddy/services/payment_service.dart';
+import 'package:buddy/widgets/forms/form_answers.dart';
+import 'package:buddy/widgets/relist_sheet.dart';
 
 class MyListingsPage extends StatefulWidget {
   const MyListingsPage({super.key});
@@ -22,7 +24,6 @@ class MyListingsPage extends StatefulWidget {
 
 class _MyListingsPageState extends State<MyListingsPage>
     with TickerProviderStateMixin {
-  final OptimizedDataService _dataService = OptimizedDataService();
   final OptimizedImageService _imageService = OptimizedImageService();
   final PerformanceMonitorService _performanceMonitor =
       PerformanceMonitorService();
@@ -85,7 +86,7 @@ class _MyListingsPageState extends State<MyListingsPage>
           await FirebaseFirestore.instance
               .collection('listings')
               .where('type', isEqualTo: 'hostel')
-              .where('uid', isEqualTo: uid)
+              .where('userId', isEqualTo: uid)
               .get();
       // Service listings
       final serviceSnap =
@@ -156,7 +157,6 @@ class _MyListingsPageState extends State<MyListingsPage>
                 )
                 : (data['imageUrl'] ?? '');
 
-        debugPrint('Debug - Raw Hostel Data: ${data.toString()}');
         all.add(data);
       }
       // Service
@@ -750,9 +750,7 @@ class _MyListingsPageState extends State<MyListingsPage>
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  (listing['visibility'] == false)
-                                      ? 'Inactive'
-                                      : 'Active',
+                                  listingStatusLabel(listing),
                                   style: TextStyle(
                                     color:
                                         (listing['visibility'] == false)
@@ -783,9 +781,6 @@ class _MyListingsPageState extends State<MyListingsPage>
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        final bool canEdit =
-            listing['visibility'] == false || listing['visibility'] == null;
-
         return Container(
           decoration: BoxDecoration(
             color: context.tokens.surface,
@@ -821,16 +816,17 @@ class _MyListingsPageState extends State<MyListingsPage>
                   );
                 },
               ),
-              _buildOptionTile(
-                icon: Icons.refresh_rounded,
-                title: 'Relist',
-                iconColor: context.tokens.primaryText,
-                textColor: context.tokens.textPrimary,
-                onTap: () {
-                  Navigator.pop(context);
-                  _showRelistConfirmation(listing);
-                },
-              ),
+              if (listing['hidden'] != true)
+                _buildOptionTile(
+                  icon: Icons.refresh_rounded,
+                  title: relistLabel(listing),
+                  iconColor: context.tokens.primaryText,
+                  textColor: context.tokens.textPrimary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _relistListing(listing);
+                  },
+                ),
               _buildOptionTile(
                 icon: Icons.delete_rounded,
                 title: 'Delete',
@@ -909,56 +905,6 @@ class _MyListingsPageState extends State<MyListingsPage>
                 'Delete',
                 style: TextStyle(
                   color: context.tokens.danger,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showRelistConfirmation(Map<String, dynamic> listing) {
-    final bool isCurrentlyInactive = listing['visibility'] == false;
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: context.tokens.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Text(
-            'Relist Listing',
-            style: TextStyle(
-              color: context.tokens.textPrimary,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            isCurrentlyInactive
-                ? 'Are you sure you want to relist "${listing['title'] ?? 'this listing'}"? It will become active and visible in searches.'
-                : 'Are you sure you want to relist "${listing['title'] ?? 'this listing'}"? It will refresh your listing date and extend its visibility.',
-            style: TextStyle(color: context.tokens.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: context.tokens.textSecondary),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _relistListing(listing);
-              },
-              child: Text(
-                'Relist',
-                style: TextStyle(
-                  color: context.tokens.primaryText,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -1098,77 +1044,44 @@ class _MyListingsPageState extends State<MyListingsPage>
     }
   }
 
+  /// Every relisting is a new purchase. The server puts the listing up once
+  /// the payment is confirmed.
   Future<void> _relistListing(Map<String, dynamic> listing) async {
-    try {
-      final id = listing['key'];
-      if (id == null) throw Exception('Listing ID is missing');
+    final type = switch (listing['listingType']) {
+      'Hostel/PG' => 'hostel',
+      'Service' => 'service',
+      'Flatmate' => 'flatmate',
+      _ => 'room',
+    };
+    final plan = await showRelistSheet(
+      context,
+      type: type,
+      isLive: listing['visibility'] == true,
+    );
+    if (plan == null || !mounted) return;
 
-      final now = DateTime.now();
-      Duration duration = const Duration(days: 30);
-      if (listing['selectedPlan'] != null &&
-          listing['selectedPlan'].toString().isNotEmpty) {
-        final planDur = getPlanDuration(listing['selectedPlan'].toString());
-        if (planDur.inDays > 0) {
-          duration = planDur;
-        }
-      }
-      final newExpiryDate = now.add(duration);
-
-      debugPrint(
-        'Attempting to relist listing: id=$id, newExpiry=$newExpiryDate',
-      );
-
-      await FirebaseFirestore.instance.collection('listings').doc(id).update({
-        'visibility': true,
-        'status': 'active',
-        'expiryDate': Timestamp.fromDate(newExpiryDate),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-        'expiredAt': FieldValue.delete(),
-      });
-
-      // Clear collection cache to ensure searches/feeds reflect the relisted property
-      _dataService.clearCollectionCache('rooms_');
-      _dataService.clearCollectionCache('hostels_');
-      _dataService.clearCollectionCache('services_');
-      _dataService.clearCollectionCache('flatmates_');
-
-      // Update local state
-      setState(() {
-        final index = _listings.indexWhere((item) => item['key'] == id);
-        if (index != -1) {
-          _listings[index]['visibility'] = true;
-          _listings[index]['status'] = 'active';
-          _listings[index]['expiryDate'] = Timestamp.fromDate(newExpiryDate);
-        }
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Listing relisted successfully'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('Error relisting listing: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to relist listing: $e'),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
+    void say(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     }
+
+    await PaymentService().initiatePayment(
+      context: context,
+      planId: plan,
+      listingId: listing['key'],
+      type: type,
+      onSuccess: (_) {
+        say('Your listing is live');
+        _fetchMyListings();
+      },
+      onFailure:
+          (error) => say(
+            paymentMayHaveGoneThrough(error)
+                ? '$error Please do not pay again.'
+                : 'Payment not completed.',
+          ),
+    );
   }
 }

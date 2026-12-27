@@ -38,7 +38,6 @@ class _ProfilePageState extends State<ProfilePage> {
   User? _user;
   bool _isLoggingOut = false;
   String _profileImageUrlFromFirestore = '';
-  String? _firestoreEmail;
   Map<String, dynamic>? _currentPlan;
   // Same source as the plan name and days shown, so they can't disagree.
   bool get _hasActiveMembership => _currentPlan != null;
@@ -96,11 +95,9 @@ class _ProfilePageState extends State<ProfilePage> {
         .listen((doc) async {
           if (doc.exists) {
             final data = doc.data();
-            String? firestoreEmail = data?['email'];
             String? firestoreUsername = data?['username'];
             setState(() {
               _profileImageUrlFromFirestore = data?['profileImageUrl'] ?? '';
-              _firestoreEmail = firestoreEmail;
             });
             // Update displayName if changed in Firestore
             if (firestoreUsername != null &&
@@ -113,33 +110,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 });
               } catch (e) {
                 // Handle error if needed
-              }
-            }
-            // Update email if changed in Firestore
-            if (firestoreEmail != null && firestoreEmail != _user?.email) {
-              try {
-                await _user?.verifyBeforeUpdateEmail(firestoreEmail);
-                await _user?.reload();
-                setState(() {
-                  _user = FirebaseAuth.instance.currentUser;
-                });
-              } on FirebaseAuthException catch (e) {
-                if (e.code == 'requires-recent-login') {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Please re-authenticate to update your email.',
-                        ),
-                        duration: Duration(seconds: 4),
-                      ),
-                    );
-                  }
-                } else {
-                  // Handle other errors if needed
-                }
-              } catch (e) {
-                // Handle other errors if needed
               }
             }
           }
@@ -304,8 +274,8 @@ class _ProfilePageState extends State<ProfilePage> {
     final name =
         _user?.displayName?.isNotEmpty == true
             ? _user!.displayName!
-            : (_firestoreEmail != null && _firestoreEmail!.trim().isNotEmpty)
-            ? _firestoreEmail!.split('@')[0].toUpperCase()
+            : (_user?.email ?? '').isNotEmpty
+            ? _user!.email!.split('@')[0].toUpperCase()
             : (_user?.phoneNumber ?? 'Guest User');
     return Column(
       children: [
