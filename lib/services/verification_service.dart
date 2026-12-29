@@ -65,14 +65,14 @@ class VerificationService {
     }, SetOptions(merge: true));
   }
 
-  Future<void> submitIdVerification(String idType, String documentUrl) async {
+  Future<void> submitIdVerification(String idType, String documentPath) async {
     final user = _auth.currentUser;
     if (user == null) return;
     await _firestore.collection('users').doc(user.uid).set({
       'idStatus': 'verified', // Set to verified directly for user flow testing
       'idVerified': true,
       'idType': idType,
-      'idDocumentUrl': documentUrl,
+      'idDocumentPath': documentPath,
       'verifiedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }

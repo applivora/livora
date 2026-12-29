@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/services/verification_service.dart';
@@ -34,10 +35,17 @@ class _VerificationSheetState extends State<VerificationSheet> {
 
     setState(() => _isUploading = true);
     try {
-      final downloadUrl = await FirebaseStorageService.uploadImage(picked.path);
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) throw Exception('Please sign in again');
+      final downloadUrl = await FirebaseStorageService.uploadImage(
+        picked.path,
+        folder: 'id_documents/$uid',
+      );
+      // Download links skip the storage rules and profiles are readable by any
+      // signed-in user, so save only the path.
       await _verificationService.submitIdVerification(
         _selectedIdType,
-        downloadUrl,
+        FirebaseStorage.instance.refFromURL(downloadUrl).fullPath,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
