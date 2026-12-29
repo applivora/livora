@@ -50,7 +50,7 @@ class _NeedFlatmatePageState extends State<NeedFlatmatePage> {
     _fetchFlatmates();
   }
 
-  Future<void> _fetchFlatmates() async {
+  Future<void> _fetchFlatmates({bool forceRefresh = false}) async {
     setState(() {
       _isLoading = true;
     });
@@ -59,6 +59,7 @@ class _NeedFlatmatePageState extends State<NeedFlatmatePage> {
       final result = await _dataService.getFlatmatesPaginated(
         pageSize: 50, // Fetch more flatmates initially
         filters: {'visibility': true},
+        forceRefresh: forceRefresh,
       );
 
       final loaded = result.data;
@@ -85,13 +86,24 @@ class _NeedFlatmatePageState extends State<NeedFlatmatePage> {
     }
   }
 
+  /// Reads a number stored either as a number or as numeric text
+  /// (e.g. "8,000"). Returns null when it isn't a number.
+  static double? _asDouble(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String)
+      return double.tryParse(v.replaceAll(RegExp(r'[^0-9.]'), ''));
+    return null;
+  }
+
   List<Map<String, dynamic>> get _filteredFlatmates {
     return _flatmates.where((flatmate) {
       // 1. Budget
+      // Requests store the budget as text ("8000"), other listings as a
+      // number, so accept both.
       final budget =
-          (flatmate['budget'] as num?)?.toDouble() ??
-          (flatmate['rent'] as num?)?.toDouble() ??
-          (flatmate['expectedRent'] as num?)?.toDouble();
+          _asDouble(flatmate['budget']) ??
+          _asDouble(flatmate['rent']) ??
+          _asDouble(flatmate['expectedRent']);
       if (budget != null) {
         if (budget < _criteria.minBudget || budget > _criteria.maxBudget) {
           return false;
@@ -186,9 +198,7 @@ class _NeedFlatmatePageState extends State<NeedFlatmatePage> {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          await Future.delayed(const Duration(seconds: 2));
-        },
+        onRefresh: () => _fetchFlatmates(forceRefresh: true),
         color: BuddyTheme.primaryColor,
         child: SafeArea(
           child: SingleChildScrollView(
@@ -318,17 +328,24 @@ class _NeedFlatmatePageState extends State<NeedFlatmatePage> {
           builder: (ctx) {
             return ListView(
               shrinkWrap: true,
-              children: options.map((option) {
-                final isActive = option == value;
-                return ListTile(
-                  title: Text(option, style: TextStyle(color: labelColor)),
-                  trailing: isActive ? Icon(Icons.check, color: BuddyTheme.primaryColor) : null,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    if (option != value) onChanged(option);
-                  },
-                );
-              }).toList(),
+              children:
+                  options.map((option) {
+                    final isActive = option == value;
+                    return ListTile(
+                      title: Text(option, style: TextStyle(color: labelColor)),
+                      trailing:
+                          isActive
+                              ? Icon(
+                                Icons.check,
+                                color: BuddyTheme.primaryColor,
+                              )
+                              : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        if (option != value) onChanged(option);
+                      },
+                    );
+                  }).toList(),
             );
           },
         );

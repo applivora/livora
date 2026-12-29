@@ -38,11 +38,9 @@ class PaymentService {
       final callable = FirebaseFunctions.instance.httpsCallable(
         'createPaymentOrder',
       );
-      final result = await callable.call({
-        'planId': planId,
-        'listingId': listingId,
-        'type': type,
-      });
+      final result = await callable
+          .call({'planId': planId, 'listingId': listingId, 'type': type})
+          .timeout(const Duration(seconds: 30));
 
       final data = result.data as Map<dynamic, dynamic>;
       final String orderDocId = data['orderDocId']; // NEW - for polling
@@ -185,23 +183,27 @@ class PaymentService {
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
         final theme = Theme.of(dialogContext);
-        return Center(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: theme.cardColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(
-                  message,
-                  style: TextStyle(color: theme.textTheme.bodyMedium?.color),
-                ),
-              ],
+        // Not dismissible with back: the payment flow pops this itself.
+        return PopScope(
+          canPop: false,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 16),
+                  Text(
+                    message,
+                    style: TextStyle(color: theme.textTheme.bodyMedium?.color),
+                  ),
+                ],
+              ),
             ),
           ),
         );

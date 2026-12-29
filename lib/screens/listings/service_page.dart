@@ -46,13 +46,14 @@ class _ServicesPageState extends State<ServicesPage> {
     _fetchServices();
   }
 
-  Future<void> _fetchServices() async {
+  Future<void> _fetchServices({bool forceRefresh = false}) async {
     setState(() => _isLoading = true);
     try {
       // Use optimized paginated data fetching
       final result = await _dataService.getServicesPaginated(
         pageSize: 50, // Fetch more services initially
         filters: {'visibility': true},
+        forceRefresh: forceRefresh,
       );
 
       final loaded = result.data;
@@ -182,7 +183,7 @@ class _ServicesPageState extends State<ServicesPage> {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _fetchServices,
+          onRefresh: () => _fetchServices(forceRefresh: true),
           color: BuddyTheme.primaryColor,
           child:
               _isLoading

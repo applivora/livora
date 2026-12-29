@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
@@ -17,11 +18,17 @@ class FirebaseStorageService {
       if (kIsWeb) {
         // Handle web platform
         if (imagePath is XFile) {
-          return await _uploadWebImage(imagePath, folder);
+          return await _uploadWebImage(
+            imagePath,
+            folder,
+          ).timeout(const Duration(seconds: 90));
         } else if (imagePath is String && imagePath.startsWith('blob:')) {
           // Convert blob URL to XFile if needed
           final xFile = XFile(imagePath);
-          return await _uploadWebImage(xFile, folder);
+          return await _uploadWebImage(
+            xFile,
+            folder,
+          ).timeout(const Duration(seconds: 90));
         } else {
           throw Exception('Unsupported image format for web: $imagePath');
         }
@@ -39,7 +46,10 @@ class FirebaseStorageService {
             throw Exception('Invalid or corrupted image file: $imagePath');
           }
 
-          return await _uploadMobileImage(file, folder);
+          return await _uploadMobileImage(
+            file,
+            folder,
+          ).timeout(const Duration(seconds: 90));
         } else {
           throw Exception('Unsupported image format for mobile: $imagePath');
         }
@@ -50,6 +60,27 @@ class FirebaseStorageService {
       debugPrint('Folder: $folder');
       rethrow;
     }
+  }
+
+  /// Storage rules require an image content type and, when present, an
+  /// `owner` that matches the signed-in user. Uploads without metadata are
+  /// rejected, so always send both.
+  static SettableMetadata _metadataFor(String fileName) {
+    final ext = fileName.split('.').last.toLowerCase();
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'gif': 'image/gif',
+      'heic': 'image/heic',
+      'heif': 'image/heif',
+    };
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return SettableMetadata(
+      contentType: types[ext] ?? 'image/jpeg',
+      customMetadata: {if (uid != null) 'owner': uid},
+    );
   }
 
   static Future<String> _uploadWebImage(XFile xFile, String folder) async {
@@ -76,7 +107,7 @@ class FirebaseStorageService {
       final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
 
       debugPrint('Uploading to Firebase Storage: $folder/$fileName');
-      final uploadTask = ref.putData(bytes);
+      final uploadTask = ref.putData(bytes, _metadataFor(fileName));
       final snapshot = await uploadTask.whenComplete(() {});
       final downloadUrl = await snapshot.ref.getDownloadURL();
 
@@ -100,7 +131,7 @@ class FirebaseStorageService {
       final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
 
       debugPrint('Uploading to Firebase Storage: $folder/$fileName');
-      final uploadTask = ref.putFile(file);
+      final uploadTask = ref.putFile(file, _metadataFor(fileName));
       final snapshot = await uploadTask.whenComplete(() {});
       final downloadUrl = await snapshot.ref.getDownloadURL();
 

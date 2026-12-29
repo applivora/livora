@@ -38,9 +38,10 @@ class RateLimitService {
         throw Exception('User not authenticated');
       }
 
-      final result = await _functions.httpsCallable('checkRateLimit').call({
-        'action': action,
-      });
+      final result = await _functions
+          .httpsCallable('checkRateLimit')
+          .call({'action': action})
+          .timeout(const Duration(seconds: 10));
 
       final data = Map<String, dynamic>.from(result.data as Map);
       return RateLimitResult.fromMap(data);

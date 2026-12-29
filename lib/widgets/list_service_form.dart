@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:buddy/widgets/common/blocking_progress.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -370,7 +371,27 @@ class _ListServiceFormState extends State<ListServiceForm>
     _slideAnimationController.forward();
   }
 
+  /// Runs the submit steps and always re-enables the button afterwards,
+  /// even when a step fails, times out or returns early.
   Future<void> _submitForm() async {
+    if (_isSubmitting) {
+      debugPrint('Submission already in progress, ignoring duplicate click');
+      return;
+    }
+    try {
+      await _submitFormSteps();
+    } catch (e) {
+      debugPrint('Submit failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      } else {
+        _isSubmitting = false;
+      }
+    }
+  }
+
+  Future<void> _submitFormSteps() async {
     // Prevent double submission
     if (_isSubmitting) {
       debugPrint('Submission already in progress, ignoring duplicate click');
@@ -387,15 +408,18 @@ class _ListServiceFormState extends State<ListServiceForm>
       _isSubmitting = true;
     });
 
+    // Show progress right away so the tap gives feedback, and keep it
+    // on screen (not dismissible) until the flow closes it.
+    showBlockingProgress(context, 'Processing payment...');
+
     // Check rate limit before proceeding
+    debugPrint('Submit: checking rate limit');
     final rateLimitService = RateLimitService();
     try {
       final result = await rateLimitService.checkRateLimit('listings');
 
       if (!result.allowed) {
-        setState(() {
-          _isSubmitting = false;
-        });
+        if (mounted) Navigator.of(context).pop(); // Close loading dialog
         ValidationSnackBar.showError(
           context,
           'Daily listing limit reached. You can create ${result.limit} listings per day. Try again after ${result.resetAt != null ? result.resetAt!.toLocal().toString().substring(0, 16) : "reset time"}.',
@@ -406,25 +430,6 @@ class _ListServiceFormState extends State<ListServiceForm>
       debugPrint('Rate limit check error: $e');
       // Continue - fail open
     }
-
-    // Show loading dialog
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (context) => AlertDialog(
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Row(
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(width: 16),
-                  const Expanded(child: Text('Processing payment...')),
-                ],
-              ),
-            ),
-          ),
-    );
 
     try {
       final user = FirebaseAuth.instance.currentUser;
@@ -553,9 +558,11 @@ class _ListServiceFormState extends State<ListServiceForm>
       await FirebaseFirestore.instance
           .collection('listings')
           .doc(newServiceDocId)
-          .set(data);
+          .set(data)
+          .timeout(const Duration(seconds: 30));
 
       // Now initiate payment - fulfillment will activate listing
+      debugPrint('Submit: starting payment');
       await PaymentService().initiatePayment(
         context: context,
         planId: _selectedPlan,
