@@ -19,7 +19,8 @@ class UserUtils {
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 8));
 
       if (doc.exists) {
         final data = doc.data();
@@ -66,7 +67,8 @@ class UserUtils {
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 8));
 
       if (doc.exists) {
         final data = doc.data();
@@ -98,7 +100,8 @@ class UserUtils {
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 8));
 
       if (doc.exists) {
         final data = doc.data();

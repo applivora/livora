@@ -60,13 +60,14 @@ class _HostelpgPageState extends State<HostelpgPage> {
     _fetchHostels();
   }
 
-  Future<void> _fetchHostels() async {
+  Future<void> _fetchHostels({bool forceRefresh = false}) async {
     setState(() => _isLoading = true);
     try {
       // Use cached data instead of direct Firestore query
       final result = await _dataService.getHostelsPaginated(
         pageSize: 50, // Fetch more hostels initially
         filters: {'visibility': true},
+        forceRefresh: forceRefresh,
       );
 
       final loadedHostels = result.data;
@@ -190,9 +191,7 @@ class _HostelpgPageState extends State<HostelpgPage> {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () async {
-            await Future.delayed(const Duration(seconds: 2));
-          },
+          onRefresh: () => _fetchHostels(forceRefresh: true),
           color: BuddyTheme.primaryColor,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),

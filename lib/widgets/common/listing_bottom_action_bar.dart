@@ -12,11 +12,18 @@ class ListingBottomActionBar extends StatelessWidget {
   final String? otherUserId;
   final String? otherUserName;
 
+  /// When set, the bar uses the compact layout: price on the left,
+  /// a round call button and a pill-shaped Message button on the right.
+  final String? price;
+  final String priceCaption;
+
   const ListingBottomActionBar({
     super.key,
     this.phone,
     required this.otherUserId,
     this.otherUserName,
+    this.price,
+    this.priceCaption = 'per month',
   });
 
   Future<void> _handleCall(BuildContext context) async {
@@ -93,6 +100,7 @@ class ListingBottomActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasPhone = phone != null && phone!.trim().isNotEmpty;
+    if (price != null) return _buildCompact(context, hasPhone);
 
     return Container(
       padding: const EdgeInsets.all(BuddyTheme.spacingMd),
@@ -129,6 +137,88 @@ class ListingBottomActionBar extends StatelessWidget {
                     label: const Text('Message'),
                   ),
                 ),
+      ),
+    );
+  }
+
+  Widget _buildCompact(BuildContext context, bool hasPhone) {
+    const secondary = Color(0xA3EBEBF5);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xF7121214),
+        border: Border(top: BorderSide(color: Color(0x99545458), width: 0.5)),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    price!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    priceCaption,
+                    style: const TextStyle(color: secondary, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+            if (hasPhone) ...[
+              Semantics(
+                button: true,
+                label: 'Call owner',
+                child: Material(
+                  color: const Color(0x52767680),
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _handleCall(context),
+                    child: const SizedBox(
+                      width: 50,
+                      height: 50,
+                      child: Icon(
+                        Icons.phone_outlined,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            SizedBox(
+              height: 50,
+              child: ElevatedButton(
+                onPressed: () => _handleMessage(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2A6FE6),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 26),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: const Text('Message'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

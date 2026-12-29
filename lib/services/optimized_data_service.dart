@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
-import 'bundle_service.dart';
 
 // Cache entry class
 class _CacheEntry {
@@ -26,7 +25,6 @@ class OptimizedDataService {
   OptimizedDataService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final BundleService _bundleService = BundleService();
 
   // Cache configuration
   static const int _maxCacheSize = 50; // Limit memory usage
@@ -40,12 +38,13 @@ class OptimizedDataService {
     int pageSize = _defaultPageSize,
     DocumentSnapshot? lastDocument,
     Map<String, dynamic>? filters,
+    bool forceRefresh = false,
   }) async {
     final cacheKey =
         'rooms_${pageSize}_${lastDocument?.id ?? 'first'}_${_hashFilters(filters)}';
 
     // Check cache first
-    final cached = _getFromCache(cacheKey);
+    final cached = forceRefresh ? null : _getFromCache(cacheKey);
     if (cached != null) {
       return PaginatedResult(
         data: cached.data,
@@ -57,26 +56,6 @@ class OptimizedDataService {
       );
     }
 
-    // Try bundle service for first page with no filters
-    if (lastDocument == null && (filters == null || _isEmptyFilters(filters))) {
-      try {
-        final bundleData = await _bundleService.getRoomsFromBundle(
-          limit: pageSize,
-        );
-
-        if (bundleData.isNotEmpty) {
-          debugPrint('Loaded ${bundleData.length} rooms from bundle');
-          _saveToCache(cacheKey, bundleData, bundleData.last['id']);
-          return PaginatedResult(
-            data: bundleData,
-            hasMore: bundleData.length >= pageSize,
-            lastDocument: null,
-          );
-        }
-      } catch (e) {
-        debugPrint('Bundle service failed, falling back to direct query: $e');
-      }
-    }
 
     try {
       // Build optimized query
@@ -159,12 +138,13 @@ class OptimizedDataService {
     int pageSize = _defaultPageSize,
     DocumentSnapshot? lastDocument,
     Map<String, dynamic>? filters,
+    bool forceRefresh = false,
   }) async {
     final cacheKey =
         'hostels_${pageSize}_${lastDocument?.id ?? 'first'}_${_hashFilters(filters)}';
 
     // Check cache first
-    final cached = _getFromCache(cacheKey);
+    final cached = forceRefresh ? null : _getFromCache(cacheKey);
     if (cached != null) {
       return PaginatedResult(
         data: cached.data,
@@ -176,26 +156,6 @@ class OptimizedDataService {
       );
     }
 
-    // Try bundle service for first page with no filters
-    if (lastDocument == null && (filters == null || _isEmptyFilters(filters))) {
-      try {
-        final bundleData = await _bundleService.getHostelsFromBundle(
-          limit: pageSize,
-        );
-
-        if (bundleData.isNotEmpty) {
-          debugPrint('Loaded ${bundleData.length} hostels from bundle');
-          _saveToCache(cacheKey, bundleData, bundleData.last['key']);
-          return PaginatedResult(
-            data: bundleData,
-            hasMore: bundleData.length >= pageSize,
-            lastDocument: null,
-          );
-        }
-      } catch (e) {
-        debugPrint('Bundle service failed for hostels: $e');
-      }
-    }
 
     try {
       Query query = _firestore
@@ -251,11 +211,12 @@ class OptimizedDataService {
     int pageSize = _defaultPageSize,
     DocumentSnapshot? lastDocument,
     Map<String, dynamic>? filters,
+    bool forceRefresh = false,
   }) async {
     final cacheKey =
         'services_${pageSize}_${lastDocument?.id ?? 'first'}_${_hashFilters(filters)}';
 
-    final cached = _getFromCache(cacheKey);
+    final cached = forceRefresh ? null : _getFromCache(cacheKey);
     if (cached != null) {
       return PaginatedResult(
         data: cached.data,
@@ -267,26 +228,6 @@ class OptimizedDataService {
       );
     }
 
-    // Try bundle service for first page with no filters
-    if (lastDocument == null && (filters == null || _isEmptyFilters(filters))) {
-      try {
-        final bundleData = await _bundleService.getServicesFromBundle(
-          limit: pageSize,
-        );
-
-        if (bundleData.isNotEmpty) {
-          debugPrint('Loaded ${bundleData.length} services from bundle');
-          _saveToCache(cacheKey, bundleData, bundleData.last['key']);
-          return PaginatedResult(
-            data: bundleData,
-            hasMore: bundleData.length >= pageSize,
-            lastDocument: null,
-          );
-        }
-      } catch (e) {
-        debugPrint('Bundle service failed for services: $e');
-      }
-    }
 
     try {
       Query query = _firestore
@@ -342,11 +283,12 @@ class OptimizedDataService {
     int pageSize = _defaultPageSize,
     DocumentSnapshot? lastDocument,
     Map<String, dynamic>? filters,
+    bool forceRefresh = false,
   }) async {
     final cacheKey =
         'flatmates_${pageSize}_${lastDocument?.id ?? 'first'}_${_hashFilters(filters)}';
 
-    final cached = _getFromCache(cacheKey);
+    final cached = forceRefresh ? null : _getFromCache(cacheKey);
     if (cached != null) {
       return PaginatedResult(
         data: cached.data,
@@ -358,26 +300,6 @@ class OptimizedDataService {
       );
     }
 
-    // Try bundle service for first page with no filters
-    if (lastDocument == null && (filters == null || _isEmptyFilters(filters))) {
-      try {
-        final bundleData = await _bundleService.getFlatmatesFromBundle(
-          limit: pageSize,
-        );
-
-        if (bundleData.isNotEmpty) {
-          debugPrint('Loaded ${bundleData.length} flatmates from bundle');
-          _saveToCache(cacheKey, bundleData, bundleData.last['key']);
-          return PaginatedResult(
-            data: bundleData,
-            hasMore: bundleData.length >= pageSize,
-            lastDocument: null,
-          );
-        }
-      } catch (e) {
-        debugPrint('Bundle service failed for flatmates: $e');
-      }
-    }
 
     try {
       Query query = _firestore
@@ -442,17 +364,6 @@ class OptimizedDataService {
       return uploadedPhotos[0];
     }
     return null;
-  }
-
-  bool _isEmptyFilters(Map<String, dynamic>? filters) {
-    if (filters == null) return true;
-    return filters.values.every(
-      (value) =>
-          value == null ||
-          value == 'All Cities' ||
-          value == 'All Prices' ||
-          value == 'All Types',
-    );
   }
 
   String _hashFilters(Map<String, dynamic>? filters) {
