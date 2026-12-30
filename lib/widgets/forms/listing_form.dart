@@ -365,7 +365,10 @@ abstract class ListingFormState<T extends StatefulWidget> extends State<T>
         if (!await _withinDailyLimit()) return;
         listingId = listings.doc().id;
       }
-      await listings.doc(listingId).set(await _document(listingId));
+      await listings
+          .doc(listingId)
+          .set(await _document(listingId))
+          .timeout(const Duration(seconds: 30));
       answers['listingId'] = listingId;
       await _saveDraft();
       _rememberPhone();

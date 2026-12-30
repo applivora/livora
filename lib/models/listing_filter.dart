@@ -129,7 +129,11 @@ bool matchesCriteria(
   }
 
   if (c.amenities.isNotEmpty && (category == 'room' || category == 'hostel')) {
-    final has = amenitiesOf(d['facilities']);
+    final has = {
+      ...amenitiesOf(d['facilities']),
+      // Older rooms keep this one in its own field
+      if (d['hasAttachedBathroom'] == true) 'Attached Washroom',
+    };
     if (!c.amenities.any((a) => has.contains(canonicalAmenity(a)))) {
       return false;
     }

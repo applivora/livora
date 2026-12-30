@@ -20,7 +20,8 @@ class UserUtils {
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 8));
 
       if (doc.exists) {
         final data = doc.data();
@@ -57,7 +58,9 @@ class UserUtils {
     }
 
     try {
-      final phone = (await ContactService.load()).phone;
+      final phone = (await ContactService.load().timeout(
+            const Duration(seconds: 8),
+          )).phone;
       if (phone.isNotEmpty) return phone;
     } catch (e) {
       debugPrint('Error fetching phone: $e');
@@ -77,7 +80,9 @@ class UserUtils {
     }
 
     try {
-      final email = (await ContactService.load()).email;
+      final email = (await ContactService.load().timeout(
+            const Duration(seconds: 8),
+          )).email;
       if (email.isNotEmpty) return email;
     } catch (e) {
       debugPrint('Error fetching email: $e');

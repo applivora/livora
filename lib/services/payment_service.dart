@@ -156,12 +156,12 @@ class PaymentService {
             return;
           }
 
-          // Wait 1 second before next poll
-          await Future.delayed(const Duration(seconds: 1));
         } catch (e) {
           debugPrint("Poll error: $e");
           // Continue polling even if one attempt fails
         }
+        // Also after an error, or a dropped connection uses up every attempt
+        await Future.delayed(const Duration(seconds: 1));
       }
 
       // Timeout - payment successful but fulfillment taking too long
@@ -185,23 +185,28 @@ class PaymentService {
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
         final theme = Theme.of(dialogContext);
-        return Center(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: theme.cardColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(
-                  message,
-                  style: TextStyle(color: theme.textTheme.bodyMedium?.color),
-                ),
-              ],
+        // The payment flow closes this itself. If back closed it, the flow
+        // would close the page underneath instead.
+        return PopScope(
+          canPop: false,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 16),
+                  Text(
+                    message,
+                    style: TextStyle(color: theme.textTheme.bodyMedium?.color),
+                  ),
+                ],
+              ),
             ),
           ),
         );

@@ -127,6 +127,23 @@ void main() {
       expect(ok('room', {'location': 'Andheri, Mumbai'}, pune), isFalse);
     });
 
+    test('day-first dates from older listings are understood', () {
+      expect(asDate('31-12-2026'), DateTime(2026, 12, 31));
+      expect(asDate('2026-12-31'), DateTime(2026, 12, 31));
+      for (final junk in ['31-02-2026', 'soon', '', null]) {
+        expect(asDate(junk), isNull);
+      }
+      expect(flatmateMoveIn({'moveInDate': '30-12-2026'}), '30-12-2026');
+      final by = all.copyWith(moveInDate: DateTime(2026, 12, 1));
+      expect(ok('room', {'availableFromDate': '31-12-2026'}, by), isFalse);
+    });
+
+    test('an attached bathroom counts in its older field', () {
+      final bath = all.copyWith(amenities: ['Attached Washroom']);
+      expect(ok('room', {'hasAttachedBathroom': true}, bath), isTrue);
+      expect(ok('room', {'hasAttachedBathroom': false}, bath), isFalse);
+    });
+
     test('an amenity stored as false does not count', () {
       final wifi = all.copyWith(amenities: ['WiFi']);
       expect(

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:buddy/services/server.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show Uint8List, debugPrint;
 import 'package:buddy/services/contact_service.dart';
 
 class VerificationStatus {
@@ -174,9 +175,10 @@ class VerificationService {
     await ContactService.save(phone: _auth.currentUser?.phoneNumber);
   }
 
-  /// Queues an ID document for admin review. The document link is kept in a
-  /// private subcollection because other users can read the user document.
-  Future<void> submitIdVerification(String idType, String documentUrl) async {
+  /// Queues an ID document for admin review. It is kept in a private
+  /// subcollection because other users can read the user document, and as a
+  /// path because anyone holding a download link can open it.
+  Future<void> submitIdVerification(String idType, String documentPath) async {
     final user = _auth.currentUser;
     if (user == null) return;
     final userRef = _firestore.collection('users').doc(user.uid);
@@ -184,11 +186,28 @@ class VerificationService {
         _firestore.batch()
           ..set(userRef.collection('private').doc('verification'), {
             'idType': idType,
-            'documentUrl': documentUrl,
+            'documentPath': documentPath,
             'submittedAt': FieldValue.serverTimestamp(),
           })
           ..set(userRef, {'idStatus': 'pending'}, SetOptions(merge: true));
     await batch.commit();
+  }
+
+  /// The photo of [submission], read through the storage rules.
+  Future<Uint8List?> idPhoto(String uid, Map<String, dynamic>? submission) async {
+    final path = submission?['documentPath'];
+    final link = submission?['documentUrl']; // Older submissions
+    final Reference ref;
+    if (path is String) {
+      // Users write this field, so it must not point at someone else's ID
+      if (!path.startsWith('id_documents/$uid/')) return null;
+      ref = FirebaseStorage.instance.ref(path);
+    } else if (link is String) {
+      ref = FirebaseStorage.instance.refFromURL(link);
+    } else {
+      return null;
+    }
+    return ref.getData(10 * 1024 * 1024);
   }
 
   /// Admin only: users waiting for an ID review.

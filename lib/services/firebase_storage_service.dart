@@ -8,6 +8,9 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 class FirebaseStorageService {
+  /// Without a limit, an upload on a dead connection never ends.
+  static const _uploadTimeout = Duration(seconds: 90);
+
   /// Storage rules use the owner to decide who may delete the file.
   static SettableMetadata _metadata(String fileName) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -16,6 +19,7 @@ class FirebaseStorageService {
       'webp' => 'image/webp',
       'gif' => 'image/gif',
       'heic' => 'image/heic',
+      'heif' => 'image/heif',
       _ => 'image/jpeg',
     };
     return SettableMetadata(
@@ -34,11 +38,17 @@ class FirebaseStorageService {
       if (kIsWeb) {
         // Handle web platform
         if (imagePath is XFile) {
-          return await _uploadWebImage(imagePath, folder);
+          return await _uploadWebImage(
+            imagePath,
+            folder,
+          ).timeout(_uploadTimeout);
         } else if (imagePath is String && imagePath.startsWith('blob:')) {
           // Convert blob URL to XFile if needed
           final xFile = XFile(imagePath);
-          return await _uploadWebImage(xFile, folder);
+          return await _uploadWebImage(
+            xFile,
+            folder,
+          ).timeout(_uploadTimeout);
         } else {
           throw Exception('Unsupported image format for web: $imagePath');
         }
@@ -56,7 +66,10 @@ class FirebaseStorageService {
             throw Exception('Invalid or corrupted image file: $imagePath');
           }
 
-          return await _uploadMobileImage(file, folder);
+          return await _uploadMobileImage(
+            file,
+            folder,
+          ).timeout(_uploadTimeout);
         } else {
           throw Exception('Unsupported image format for mobile: $imagePath');
         }

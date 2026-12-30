@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:buddy/config/livora_tokens.dart';
@@ -65,7 +67,18 @@ class _ReviewPageState extends State<_ReviewPage> {
     'Not an accepted document',
   ];
 
-  late final _submission = VerificationService().idSubmission(widget.uid);
+  late final _submission = _load();
+
+  Future<(Map<String, dynamic>?, Uint8List?)> _load() async {
+    final service = VerificationService();
+    final data = await service.idSubmission(widget.uid);
+    try {
+      return (data, await service.idPhoto(widget.uid, data));
+    } catch (e) {
+      debugPrint('Could not open the ID photo: $e');
+      return (data, null);
+    }
+  }
 
   Future<void> _decide({String? rejectReason}) async {
     try {
@@ -112,8 +125,7 @@ class _ReviewPageState extends State<_ReviewPage> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          final data = snapshot.data;
-          final url = data?['documentUrl'];
+          final (data, photo) = snapshot.data ?? (null, null);
           final at = data?['submittedAt'];
           return ListView(
             padding: const EdgeInsets.all(LivoraTokens.space16),
@@ -125,33 +137,23 @@ class _ReviewPageState extends State<_ReviewPage> {
                   style: t.label,
                 ),
               const SizedBox(height: LivoraTokens.space16),
-              if (url is String)
+              if (photo != null)
                 InteractiveViewer(
                   maxScale: 6,
-                  child: Image.network(
-                    url,
+                  child: Image.memory(
+                    photo,
                     semanticLabel: 'ID document',
-                    loadingBuilder:
-                        (_, child, progress) =>
-                            progress == null
-                                ? child
-                                : const SizedBox(
-                                  height: 240,
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                ),
                     errorBuilder:
                         (_, _, _) =>
                             Text('Could not open the photo', style: t.body),
                   ),
                 )
               else
-                Text('No photo found', style: t.body),
+                Text('Could not find the photo', style: t.body),
               const SizedBox(height: LivoraTokens.space24),
               LvButton(
                 label: 'Approve',
-                onPressed: url is String ? _decide : null,
+                onPressed: photo != null ? _decide : null,
               ),
               const SizedBox(height: LivoraTokens.space8),
               LvButton(

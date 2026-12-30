@@ -39,12 +39,10 @@ class NotificationHandlerService {
 
       // Get FCM token
       _fcmToken = await _messaging.getToken();
-      debugPrint('FCM Token: $_fcmToken');
 
       // Listen for token refresh
       _messaging.onTokenRefresh.listen((newToken) {
         _fcmToken = newToken;
-        debugPrint('FCM Token refreshed: $newToken');
       });
 
       // Handle foreground messages

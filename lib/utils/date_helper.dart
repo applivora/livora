@@ -18,7 +18,8 @@ class DateHelper {
         dateTime = DateTime.tryParse(date);
         if (dateTime == null) {
           final parts = date.split('T')[0].split('-');
-          if (parts.length == 3) {
+          // Day-first text is already in the right order
+          if (parts.length == 3 && parts[0].length == 4) {
             return '${parts[2]}-${parts[1]}-${parts[0]}';
           }
           return date;

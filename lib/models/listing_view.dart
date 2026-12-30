@@ -78,9 +78,21 @@ num? asNumber(dynamic value) =>
 DateTime? asDate(dynamic value) => switch (value) {
   Timestamp t => t.toDate(),
   DateTime d => d,
-  String s => DateTime.tryParse(s),
+  String s => DateTime.tryParse(s) ?? _dayFirstDate(s),
   _ => null,
 };
+
+/// Older listings hold dates as "31-12-2026".
+DateTime? _dayFirstDate(String text) {
+  final m = RegExp(r'^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$').firstMatch(
+    text.trim(),
+  );
+  if (m == null) return null;
+  final (day, month) = (int.parse(m[1]!), int.parse(m[2]!));
+  final date = DateTime(int.parse(m[3]!), month, day);
+  // DateTime turns 31-02 into a day in March
+  return date.day == day && date.month == month ? date : null;
+}
 
 String rupees(num value) => '₹${formatIndian(value.round())}';
 

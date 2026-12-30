@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:buddy/config/livora_tokens.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:buddy/config/theme.dart';
 import 'package:buddy/services/verification_service.dart';
@@ -65,7 +66,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
       );
       await _verificationService.submitIdVerification(
         _selectedIdType,
-        downloadUrl,
+        FirebaseStorage.instance.refFromURL(downloadUrl).fullPath,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
